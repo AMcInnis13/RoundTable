@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.expo/
+coverage/
+package-lock.json
+
+# Planning documents are hand-wrapped for readability and are read far more
+# often than they are edited. Prettier's list and line handling would churn
+# them on every run for no benefit.
+*.md

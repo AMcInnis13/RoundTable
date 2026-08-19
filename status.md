@@ -1,14 +1,14 @@
 # STATUS
 
-_Updated: 2026-08-19 14:44_
+_Updated: 2026-08-19 15:08_
 
 ## Snapshot
 
-- **Phase:** 1 of 5 — Foundation
-- **Progress:** 3 / 26 tasks complete
-- **Current:** none — T-003 complete, nothing claimed
-- **Next:** T-004 — Set up ESLint and Prettier
-- **Health:** 0 blockers, 1 watch item (TypeScript 7), 1 test passing
+- **Phase:** 1 of 5 — Foundation ✅ **complete**
+- **Progress:** 4 / 26 tasks complete
+- **Current:** none — T-004 complete, nothing claimed
+- **Next:** T-005 — Define room/player types and the socket event contract (starts Phase 2)
+- **Health:** 0 blockers, 1 watch item narrowed, lint + typecheck + tests all green
 
 ## Blockers
 
@@ -16,11 +16,12 @@ None.
 
 ## Watch items
 
-- **TypeScript resolved to 7.0.2**, the Go-based compiler, not the 5.x line. Typechecking works
-  fine, but the ecosystem is the risk: `typescript-eslint` (T-004) and `create-expo-app`
-  (T-014) both may expect 5.x. Both tasks carry a note. Fallback is one command —
-  `npm i -D typescript@~5.9` at the root — and `tsconfig.base.json` needs no changes either way.
-  Not worth pre-solving; worth not being surprised by.
+- **TypeScript is pinned to `~6.0.3`, not 7.x.** `typescript-eslint@8.67.0` requires
+  `>=4.8.4 <6.1.0`, so 7.0.2 was genuinely incompatible. 6.0.3 is stable and inside that range,
+  which beat the `~5.9` fallback originally planned. The `~` is load-bearing: `^6.0.3` would
+  allow 6.1.x and break the peer again. **T-014 is the last unknown** — Expo templates may
+  expect 5.x. If so it's one command (`npm i -D typescript@~5.9`) and no config changes, since
+  `tsconfig.base.json` uses no 6.x-only options.
 
 ## Open questions
 
@@ -29,6 +30,36 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 15:08 — T-004 → complete, Phase 1 done
+ESLint 10.8.1 flat config with `typescript-eslint` 8.67.0 recommended, `eslint-config-prettier`
+last so the two tools don't fight — formatting is Prettier's job, correctness is ESLint's.
+Prettier 3.9.6 at `printWidth: 100`. `npm run lint`, `npm run typecheck`, and `npm test` all
+exit 0.
+
+**The TypeScript 7 watch item resolved better than planned.** `typescript-eslint@8.67.0` declares
+`typescript: ">=4.8.4 <6.1.0"` and does refuse 7.0.2, exactly as T-004's note predicted. But the
+fallback that note prescribed — pin back to `~5.9` — was written before checking what actually
+exists. **TypeScript 6.0.3 is stable and inside the supported range**, so the root is pinned to
+`~6.0.3` instead: current enough to be worth having, supported enough to install without
+argument. The tilde is load-bearing. `^6.0.3` would permit 6.1.x and silently re-break the peer
+the moment someone reinstalls.
+
+Verification went past the stated command for the third task running, and it mattered again.
+`eslint .` exits 0 whether it lints every file or **none of them** — the same shape of false
+green as an empty test suite. So coverage was measured directly: `eslint . -f json` reports 4
+files inspected, including both TypeScript sources. Then a probe with an unused variable and an
+explicit `any` produced 2 errors and exit code 1. Both directions confirmed, probe deleted.
+
+Prettier caught `eslint.config.js` as its first real finding — my own file, wrapped wider than
+needed. Ran `npm run format`; `--check` is clean now. `*.md` is in `.prettierignore` on purpose:
+the planning docs are hand-wrapped and read far more often than edited, so reformatting them
+every run is pure churn.
+
+**Phase 1 is complete.** The foundation now has a workspace, strict types, a test runner that
+can go red, and a linter that actually inspects files — each verified rather than assumed. Phase
+2 starts at T-005 and is where the real domain work begins: types and the socket event contract,
+then the seat/turn/direction/timer logic as pure functions.
 
 ### 2026-08-19 14:44 — T-003 → complete
 Vitest 4.1.11 at the workspace root, `environment: "node"`, `include` covering

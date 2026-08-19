@@ -65,13 +65,28 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     `Test Files 1 failed | 1 passed (2)` and **exit code 1**. Probe deleted; final run clean.
   - Done: 2026-08-19
 
-- [ ] **T-004** Set up ESLint and Prettier
+- [x] **T-004** Set up ESLint and Prettier
   - Depends: T-002
-  - Notes: the root has **TypeScript 7.0.2**. Check `typescript-eslint`'s peer range before
-    installing — if it refuses TS 7, pin the root to `typescript@~5.9` rather than forcing the
-    install with `--legacy-peer-deps`. A silenced peer warning here becomes a confusing lint
-    failure later.
-  - Verify: `npm run lint` exits 0
+  - ESLint 10.8.1 flat config + `typescript-eslint` 8.67.0 recommended, with
+    `eslint-config-prettier` last so formatting stays Prettier's job and correctness stays
+    ESLint's. Prettier 3.9.6, `printWidth: 100`, `trailingComma: "all"`.
+  - `.prettierignore` excludes `*.md`: the planning docs are hand-wrapped, read far more often
+    than edited, and Prettier's list handling would churn them on every run for no benefit.
+  - **Resolved the TypeScript 7 watch item.** `typescript-eslint@8.67.0` declares
+    `typescript: ">=4.8.4 <6.1.0"`, so it does refuse 7.0.2 — as the note predicted. But the
+    prescribed `~5.9` fallback turned out not to be the best option: **6.0.3 is stable and
+    inside the supported range**, so the root is pinned to `~6.0.3`. The `~` matters — `^6.0.3`
+    would allow 6.1.x and silently break the peer again.
+  - Notes: this leaves T-014 as the only remaining TypeScript-version unknown. Expo templates
+    may still expect 5.x; if so, `npm i -D typescript@~5.9` at the root and nothing else
+    changes, since `tsconfig.base.json` uses no 6.x-only options.
+  - Verify: `npm run lint` exits 0 ✅ — see below
+  - Notes: `eslint .` exits 0 whether it lints everything or **nothing**, so coverage was
+    checked directly — `eslint . -f json` reports 4 files inspected (`eslint.config.js`,
+    `vitest.config.ts`, `index.ts`, `harness.test.ts`). A probe file with an unused variable
+    and an explicit `any` produced 2 errors and **exit code 1**
+    (`no-unused-vars`, `no-explicit-any`). Probe deleted; final run clean.
+  - Done: 2026-08-19
 
 ---
 
