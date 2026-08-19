@@ -4,8 +4,17 @@
 // player types, the typed socket event contract, and the pure domain logic for
 // seats, turn order, direction, and the turn timer.
 //
-// Deliberately empty for now — T-005 defines the types and event contract, and
-// T-006 through T-009 add the domain modules that get re-exported here. T-002
-// only establishes the package and its strict TypeScript configuration.
+// Re-exports use `export type` because `verbatimModuleSyntax` is on — Metro and
+// Babel erase types per-file, so type-only exports must say so explicitly.
+// Domain modules from T-006 onward are re-exported here as values.
 
-export {};
+export type { Direction, Player, PlayerId, RoomCode, RoomState } from "./types";
+
+export type {
+  Ack,
+  ClientToServerEvents,
+  JoinedRoom,
+  RoomError,
+  RoomErrorCode,
+  ServerToClientEvents,
+} from "./events";

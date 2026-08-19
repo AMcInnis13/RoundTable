@@ -1,14 +1,14 @@
 # STATUS
 
-_Updated: 2026-08-19 15:08_
+_Updated: 2026-08-19 15:18_
 
 ## Snapshot
 
-- **Phase:** 1 of 5 — Foundation ✅ **complete**
-- **Progress:** 4 / 26 tasks complete
-- **Current:** none — T-004 complete, nothing claimed
-- **Next:** T-005 — Define room/player types and the socket event contract (starts Phase 2)
-- **Health:** 0 blockers, 1 watch item narrowed, lint + typecheck + tests all green
+- **Phase:** 2 of 5 — Domain model
+- **Progress:** 5 / 28 tasks complete
+- **Current:** none — T-005 complete, nothing claimed
+- **Next:** T-006 — Room code generator
+- **Health:** 0 blockers, 1 watch item (TypeScript pin), lint + typecheck + tests all green
 
 ## Blockers
 
@@ -30,6 +30,45 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 15:18 — T-005 → complete
+The socket contract exists, split across `types.ts` (room and player shape) and `events.ts` (the
+wire protocol), re-exported through `index.ts`. Typecheck, lint, and tests all exit 0.
+
+Two conventions are now baked into the contract and worth understanding before touching it:
+
+- **Requests acknowledge, state broadcasts.** A client request resolves through a typed
+  `Ack<T>` carrying success or a typed error. State arrives separately, as a full `room_state`
+  snapshot pushed to everyone in the room including the actor. Mixing the two — returning new
+  state from the ack — would give the actor a different update path from everyone else, which is
+  exactly how one device ends up authoritative over the others.
+- **Snapshots, not diffs.** The server always sends the whole room. At tabletop scale the
+  payload is trivial, and it removes any way for a missed delta to desync a client.
+
+`Ack<T>` is a discriminated union on `ok`, so callers cannot reach `.data` without handling the
+failure branch first — the compiler enforces error handling rather than trusting it.
+
+Verification needed extending again, and again it mattered. A typecheck over pure type
+definitions proves they *compile*, not that they *constrain* — types that are far too loose
+compile perfectly. So four deliberate violations were probed, and all four were rejected:
+`"clockwise"` not assignable to `Direction`, assignment to `currentSeatIndex`, assignment to
+nested `players[0].connected` (confirming immutability holds through the array, not just at the
+top level), and `.data` reached without narrowing the `Ack`. Probe deleted.
+
+Two design decisions recorded rather than silently made:
+
+- `ServerToClientEvents` holds **only** `room_state`. A `room_closed` event was considered and
+  rejected — T-011 sweeps rooms only once they are empty, so there is nobody left to notify.
+- `create_room` takes only a name. Turn duration comes from server config (T-021), meaning every
+  room gets the same one. Letting the creator pick is now **T-033** in the backlog rather than
+  quietly added here.
+
+Also filed **T-034**: the contract's constraints were proven with a throwaway probe, so nothing
+currently stops a later edit from loosening `readonly` or widening `Direction` unnoticed.
+Permanent `@ts-expect-error` assertions would make that fail typecheck. Best done once the
+contract settles, probably after T-013.
+
+Task count 26 → 28. Next session picks up T-006.
 
 ### 2026-08-19 15:08 — T-004 → complete, Phase 1 done
 ESLint 10.8.1 flat config with `typescript-eslint` 8.67.0 recommended, `eslint-config-prettier`

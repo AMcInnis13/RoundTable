@@ -97,7 +97,7 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 > wraparound and direction reversal are where the bugs live, and they are much cheaper to get
 > right without a socket in the loop.
 
-- [ ] **T-005** Define room/player types and the socket event contract
+- [~] **T-005** Define room/player types and the socket event contract
   - Depends: T-002
   - `RoomState`, `Player`, `Direction`, and typed `ClientToServerEvents` /
     `ServerToClientEvents` maps. Server is authoritative and broadcasts a full `room_state`
@@ -105,7 +105,26 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - `RoomState` carries `createdBy: PlayerId` and `createdAt`. **Record it, enforce nothing with
     it** — v1 is a flat permission model. This exists so T-025 (host-only lock) is a small
     change later rather than a data migration.
-  - Verify: `npm run typecheck` exits 0
+  - Split across `types.ts` (room/player shape) and `events.ts` (the wire contract), re-exported
+    through `index.ts`. Everything is `readonly` throughout, which the probe confirmed holds
+    even nested inside `players[]`.
+  - Two conventions, both load-bearing: **requests acknowledge, state broadcasts** — a client
+    request resolves through a typed `Ack<T>` while state arrives separately as a full snapshot
+    to the whole room; and **snapshots, not diffs**, so a missed delta cannot desync a client.
+  - `Ack<T>` is a discriminated union on `ok`, so callers cannot reach `.data` without first
+    handling the error branch. Verified by probe.
+  - Notes: `ServerToClientEvents` deliberately holds only `room_state`. A `room_closed` event
+    was considered and rejected — rooms are swept only once empty (T-011), so there is nobody
+    left to notify.
+  - Notes: `create_room` takes only a name; turn duration comes from server config (T-021).
+    Letting the creator choose it is filed as T-033 rather than assumed.
+  - Verify: `npm run typecheck` exits 0 ✅ — see below
+  - Notes: a typecheck over type *definitions* proves they compile, not that they constrain
+    anything, so the contract was probed with four deliberate violations. All four were
+    rejected: `"clockwise"` not assignable to `Direction` (TS2322), assignment to
+    `currentSeatIndex` and to nested `players[0].connected` (TS2540 ×2), and `.data` reached
+    without narrowing `Ack` (TS2339). Probe deleted; final run exits 0.
+  - Done: 2026-08-19
 
 - [ ] **T-006** Room code generator
   - Depends: T-005
@@ -276,6 +295,16 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 ---
 
 ## Backlog — discovered, unscheduled
+
+- [ ] **T-033** Let the room creator choose the turn duration at `create_room`
+  - Surfaced during T-005. v1 takes the duration from server config (T-021) only, so every room
+    gets the same one. Needs a contract change plus UI, so it is a task rather than a tweak.
+
+- [ ] **T-034** Permanent type-level tests for the socket contract
+  - Surfaced during T-005. The contract's constraints were verified with a throwaway probe, so
+    nothing stops a later edit from silently loosening `readonly` or widening `Direction`.
+    `@ts-expect-error` assertions or `expectTypeOf` would make that loosening fail typecheck.
+    Worth doing once the contract stops changing — probably after T-013.
 
 - [ ] **T-025** Host-only turn control lock
 - [ ] **T-026** Drag-to-reorder seats
