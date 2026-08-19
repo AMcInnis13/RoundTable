@@ -1,18 +1,28 @@
 # STATUS
 
-_Updated: 2026-08-19 15:18_
+_Updated: 2026-08-19 15:34_
 
 ## Snapshot
 
 - **Phase:** 2 of 5 — Domain model
-- **Progress:** 5 / 28 tasks complete
-- **Current:** none — T-005 complete, nothing claimed
-- **Next:** T-006 — Room code generator
-- **Health:** 0 blockers, 1 watch item (TypeScript pin), lint + typecheck + tests all green
+- **Progress:** 6 / 29 tasks complete
+- **Current:** none — T-006 complete, nothing claimed
+- **Next:** T-007 — Pure room reducer (create, join, leave, seat assignment)
+- **Health:** 0 blockers, 1 watch item, 1 recommendation. 21 tests passing; typecheck and lint
+  clean.
 
 ## Blockers
 
 None.
+
+## Recommendation — worth acting on before T-007
+
+**Promote T-035 (`npm run verify`) out of the backlog.** T-006 exposed a live gap: its stated
+Verify, `npm test -- roomCode`, passed with 21 green tests while `tsc` was failing on a real
+`TS2740` in the file under test. Vitest transpiles without typechecking, so a test-only Verify
+cannot see type errors at all. Every remaining Phase 2 and Phase 3 task verifies the same way and
+inherits the same blind spot. The fix is one script chaining typecheck, lint, and test, with each
+task's Verify pointing at it — and T-031's CI would then run exactly what runs locally.
 
 ## Watch items
 
@@ -30,6 +40,38 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 15:34 — T-006 → complete
+`roomCode.ts` ships the generator plus `normalizeRoomCode` and `isValidRoomCode`. 21 tests pass,
+typecheck and lint clean. `harness.test.ts` deleted as T-003 planned, now that a real suite
+exists.
+
+Three decisions in the implementation are worth knowing before touching this file:
+
+- **Rejection sampling, not `% 30`.** 256 is not a multiple of the 30-character alphabet, so a
+  bare modulo would over-represent its first 16 characters. Bytes ≥ 240 are discarded instead.
+  Small thing, but it is the difference between uniform codes and subtly biased ones.
+- **Throws rather than falling back to `Math.random`.** If the platform CSPRNG is missing, code
+  generation fails loudly. On a public server a predictable generator is a genuine weakness, and
+  a silent downgrade is worse than an outage because nothing ever reports it.
+- **`U` is excluded from the alphabet** on top of the confusable characters the task named,
+  which keeps generated codes from spelling words nobody wants to read aloud at a table.
+
+`ROOM_CODE_LENGTH` is a named constant precisely so T-032 raises it with a one-line change.
+
+**The important finding is about verification, not the code.** T-006's stated Verify was
+`npm test -- roomCode`. It passed — 21 of 21 green — while `tsc` was failing with a real
+`TS2740` in `roomCode.ts`. Extracting `getRandomValues` into a variable and invoking it through
+`.call` erased the generic and widened the return to `ArrayBufferView`. The tests never noticed
+because **Vitest transpiles without typechecking**. Only running the full chain caught it.
+
+That is not a one-off. Every remaining Phase 2 and Phase 3 task has a Verify of the form
+`npm test -- <pattern>`, so every one of them can go green over code that does not compile. Filed
+as **T-035** and flagged as a recommendation above rather than fixed inline, since it changes the
+Verify line of a dozen tasks and that is the user's call.
+
+Task count 28 → 29. Next session picks up T-007 — the seat ring, where leaving mid-game must not
+corrupt `currentSeatIndex`.
 
 ### 2026-08-19 15:18 — T-005 → complete
 The socket contract exists, split across `types.ts` (room and player shape) and `events.ts` (the

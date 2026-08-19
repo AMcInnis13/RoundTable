@@ -126,11 +126,29 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     without narrowing `Ack` (TS2339). Probe deleted; final run exits 0.
   - Done: 2026-08-19
 
-- [ ] **T-006** Room code generator
+- [x] **T-006** Room code generator
   - Depends: T-005
   - Fixed-length code from an unambiguous alphabet (no O/0, I/1/L). Must be readable aloud
     across a table. Caller-supplied collision check.
-  - Verify: `npm test -- roomCode` passes
+  - 30-character alphabet, also excluding `U` so generated codes don't spell words nobody wants
+    to read aloud. `ROOM_CODE_LENGTH = 4` → 810,000 possibilities, kept as a named constant so
+    T-032 raises it with a one-line change rather than an algorithm change.
+  - Uses **rejection sampling**, not `% 30`. 256 is not a multiple of 30, so a bare modulo would
+    over-represent the first 16 characters of the alphabet. Bytes ≥ 240 are discarded.
+  - Uses the platform CSPRNG and **throws rather than falling back to `Math.random`** — on a
+    public server a predictable generator is a real weakness, and a silent fallback is worse
+    than a loud failure. Reached via a narrow local type since `lib` is ES2022 with no DOM.
+  - Scope note: also ships `normalizeRoomCode` and `isValidRoomCode` alongside the generator.
+    They share the alphabet and length definitions, and T-011 needs a validator to return the
+    `INVALID_CODE` error T-005 defined. Splitting them would have meant duplicating the format.
+  - Verify: `npm test -- roomCode` passes ✅ — `Test Files 1 passed (1)`, `Tests 21 passed (21)`
+  - Notes: **the stated Verify passed while the code did not typecheck.** Vitest transpiles
+    without checking types, so all 21 tests were green against a real `TS2740` in
+    `roomCode.ts` — extracting `getRandomValues` and invoking it via `.call` erased the generic
+    and widened the return to `ArrayBufferView`. Fixed by calling it as a method. See T-035:
+    a per-task Verify that runs only tests cannot catch this class of error.
+  - Notes: `harness.test.ts` deleted as planned in T-003, now that real suites exist.
+  - Done: 2026-08-19
 
 - [ ] **T-007** Pure room reducer — create, join, leave, seat assignment
   - Depends: T-005
@@ -295,6 +313,16 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 ---
 
 ## Backlog — discovered, unscheduled
+
+- [ ] **T-035** Add a single `npm run verify` gate (typecheck + lint + test)
+  - Surfaced during T-006, where the stated Verify (`npm test -- roomCode`) passed green while
+    `tsc` was failing — Vitest transpiles without typechecking, so tests cannot catch type
+    errors. **Every remaining Phase 2 and Phase 3 task verifies with `npm test -- <pattern>`
+    alone and inherits the same blind spot.**
+  - Fix is one script running all three, with each task's Verify pointing at it. T-031's CI would
+    run the same gate, so local and CI agree by construction.
+  - Worth promoting out of the backlog rather than leaving here — it protects every task after
+    it, and the cost is a single line.
 
 - [ ] **T-033** Let the room creator choose the turn duration at `create_room`
   - Surfaced during T-005. v1 takes the duration from server config (T-021) only, so every room

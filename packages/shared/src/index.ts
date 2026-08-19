@@ -18,3 +18,13 @@ export type {
   RoomErrorCode,
   ServerToClientEvents,
 } from "./events";
+
+export {
+  generateRoomCode,
+  isValidRoomCode,
+  MAX_GENERATE_ATTEMPTS,
+  normalizeRoomCode,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+} from "./roomCode";
+export type { GenerateRoomCodeOptions } from "./roomCode";
