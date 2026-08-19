@@ -12,18 +12,28 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 ## Phase 1 — Foundation
 
-- [ ] **T-001** Initialize the npm workspaces root
+- [x] **T-001** Initialize the npm workspaces root
   - Root `package.json` is private, workspaces `["packages/*", "server", "app"]`, with the
     `test` / `typecheck` / `lint` scripts named in `CLAUDE.md`.
   - Notes: `git init` and `.gitignore` were done during bootstrap, because Step 8 of the
     bootstrap needed a repo to commit into. The repo root is now `RoundTable/`, verified with
-    `git rev-parse --show-toplevel`. Only the workspaces setup remains.
-  - Verify: `npm install` exits 0
+    `git rev-parse --show-toplevel`. Only the workspaces setup remained.
+  - Notes: npm tolerates the declared `server` and `app` paths not existing yet — unmatched
+    workspace entries are skipped rather than erroring. They get created by T-010 and T-014.
+  - Notes: `npm run typecheck` exits 1 right now with `No workspaces found!` — `--if-present`
+    guards a missing *script*, not a missing *workspace*. Not a defect; T-002 fixes it by
+    creating the first workspace. Same applies to `npm test` and `npm run lint`, whose tools
+    aren't installed until T-003 and T-004.
+  - Verify: `npm install` exits 0 ✅ — `up to date, audited 1 package`, exit code 0
+  - Done: 2026-08-19
 
 - [ ] **T-002** Create `@roundtable/shared` package with strict TypeScript
   - Depends: T-001
   - Source-only package (no build step); server and app consume the TS directly.
     `strict: true`, `noUncheckedIndexedAccess: true`.
+  - Needs its own `typecheck` script (`tsc --noEmit`) for the root's `--workspaces` delegation
+    to reach it. This is also the task that makes the root `npm run typecheck` exit 0 at all —
+    see T-001's notes.
   - Verify: `npm run typecheck` exits 0
 
 - [ ] **T-003** Set up Vitest at the workspace root

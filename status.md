@@ -1,13 +1,13 @@
 # STATUS
 
-_Updated: 2026-08-19 13:52_
+_Updated: 2026-08-19 14:02_
 
 ## Snapshot
 
 - **Phase:** 1 of 5 — Foundation
-- **Progress:** 0 / 26 tasks complete
-- **Current:** none — bootstrap complete, no task claimed
-- **Next:** T-001 — Initialize the npm workspaces root
+- **Progress:** 1 / 26 tasks complete
+- **Current:** none — T-001 complete, nothing claimed
+- **Next:** T-002 — Create `@roundtable/shared` package with strict TypeScript
 - **Health:** 0 blockers, no test suite yet
 
 ## Blockers
@@ -21,6 +21,27 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 14:02 — T-001 → complete
+Root `package.json` created: private, workspaces `["packages/*", "server", "app"]`, Node >=20,
+with the `test` / `typecheck` / `lint` / `format` scripts named in `CLAUDE.md`. `npm install`
+exits 0 and wrote `package-lock.json`. No dependencies yet, so `node_modules` is empty — the
+toolchain arrives with T-003 and T-004.
+
+Two things learned that the next session should not have to rediscover:
+
+- npm **does not error** on workspace paths that don't exist yet. `server` and `app` are declared
+  but unmatched, and install is clean. They get created by T-010 and T-014.
+- `npm run typecheck` **currently exits 1** with `No workspaces found!`. `--if-present` guards
+  against a missing script, not a missing workspace, and there are zero workspaces on disk right
+  now. This is an empty-state artifact, not a broken script — T-002 creates `packages/shared`
+  and the delegation starts working. T-002's verify is exactly that command, so it proves the
+  fix rather than assuming it. Same story for `npm test` and `npm run lint`, whose tools install
+  in T-003 and T-004.
+
+Nothing was worked ahead. Next session picks up T-002.
+
+Commit: `22b4ce7`
 
 ### 2026-08-19 13:52 — plan amended: hosted server replaces LAN-only
 User asked whether the server could be hosted for free rather than working around the Windows
@@ -51,7 +72,10 @@ Security and Android's cleartext policy both reject plain `ws://` to a public ho
 provide TLS free, so this costs nothing — but it means local `ws://` and hosted `wss://` are
 genuinely different paths and both need to work.
 
-Task count went 23 → 26. Implementation still has not started.
+Task count went 23 → 26. Implementation had not started at this point.
+
+Commit: `0f21291`, followed by `45d2e57` pinning down room-creation semantics (any player creates
+a room; `createdBy` is recorded but unenforced; a room outlives its creator).
 
 ### 2026-08-19 13:35 — bootstrap complete
 Interviewed and locked the four decisions that shape everything downstream: the full turn model
