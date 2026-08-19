@@ -50,6 +50,9 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - `RoomState`, `Player`, `Direction`, and typed `ClientToServerEvents` /
     `ServerToClientEvents` maps. Server is authoritative and broadcasts a full `room_state`
     snapshot on every change — no client-side state diffing in v1.
+  - `RoomState` carries `createdBy: PlayerId` and `createdAt`. **Record it, enforce nothing with
+    it** — v1 is a flat permission model. This exists so T-025 (host-only lock) is a small
+    change later rather than a data migration.
   - Verify: `npm run typecheck` exits 0
 
 - [ ] **T-006** Room code generator
@@ -60,10 +63,12 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 - [ ] **T-007** Pure room reducer — create, join, leave, seat assignment
   - Depends: T-005
-  - Joining appends to the seat ring. Leaving must not corrupt `currentSeatIndex` when the
-    leaver sits before, at, or after the current seat. Duplicate names allowed; duplicate
-    player IDs are not.
-  - Verify: `npm test -- roomReducer` passes
+  - Creating a room seats the creator first and stamps `createdBy`. Joining appends to the seat
+    ring. Leaving must not corrupt `currentSeatIndex` when the leaver sits before, at, or after
+    the current seat. Duplicate names allowed; duplicate player IDs are not.
+  - **The room outlives its creator.** If `createdBy` leaves, play continues unchanged and no
+    ownership transfers — there is no privileged role in v1 to transfer.
+  - Verify: `npm test -- roomReducer` passes, including a creator-leaves-mid-game case
 
 - [ ] **T-008** Pure turn logic — next, previous, reverse
   - Depends: T-007
