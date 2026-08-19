@@ -6,8 +6,8 @@ RoundTable is a cross-platform mobile app for real-time turn tracking at a table
 shared room with a spoken-aloud code; every device then shows the same ordered seat ring, the same
 current-player pointer, the same direction arrow, and the same turn timer.
 
-**v1 is done when** two phones on the same wifi can join one room and a Next or Reverse tap on
-either device updates the other in under a second, with matching timers.
+**v1 is done when** two phones on *any* network can join one room against the hosted server, and a
+Next or Reverse tap on either device updates the other in under a second, with matching timers.
 
 ## Stack & conventions
 
@@ -26,6 +26,11 @@ either device updates the other in under a second, with matching timers.
   direction reversal are tested without a network in the loop.
 - Test files sit next to their source as `*.test.ts`.
 - Rooms are in-memory only. A server restart ends the games in progress; that is accepted for v1.
+- **The server runs hosted, not on a dev machine.** Northflank free Sandbox (always-on), deployed
+  on push to `main` via native git integration. The app reaches it over `wss://` — iOS ATS and
+  Android cleartext policy both reject plain `ws://` to a public host.
+- **Local and hosted are both first-class.** The server URL comes from Expo config, never from a
+  code edit and never from a user-entered field.
 
 ## Commands
 
@@ -51,8 +56,9 @@ npx expo export --platform android       # headless app build check (run from ap
 - Push notifications
 - Game-specific rules: life totals, scores, dice, decks, phases
 - Spectator mode, host-only controls, drag-to-reorder seats
-- Deployment or hosting — v1 is LAN-only. Off-LAN play is backlog T-024.
 - App store submission
+- Paid hosting, autoscaling, multi-region, or a Redis adapter — one free always-on instance is
+  the v1 target. If it outgrows that, it's a new milestone, not a scope expansion.
 
 **Never:**
 
@@ -60,6 +66,7 @@ npx expo export --platform android       # headless app build check (run from ap
 - Duplicate the socket event contract into `server` or `app`. It lives in `shared`, once.
 - Add a dependency that is not required by the current task.
 - Broadcast per-second timer ticks from the server.
+- Hardcode a server URL in app source, or commit a deploy secret.
 
 ---
 

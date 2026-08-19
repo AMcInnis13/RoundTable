@@ -1,10 +1,10 @@
 # TASKS
 
 **Project:** RoundTable — real-time turn tracking for tabletop games.
-**v1 done means:** two phones on the same wifi, one creates a room and reads out the code, the
-other joins. Both see the same ordered seat list, the same highlighted current player, the same
-direction arrow, and the same counting-down turn timer. Tapping Next or Reverse on either device
-updates the other in under a second.
+**v1 done means:** two phones — on any network, not just the same wifi — join one room via a
+spoken-aloud code against the hosted server. Both see the same ordered seat list, the same
+highlighted current player, the same direction arrow, and the same counting-down turn timer.
+Tapping Next or Reverse on either device updates the other in under a second.
 
 State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
@@ -108,6 +108,39 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     reads differently on every phone.
   - Verify: `npm test -- clockSync` passes
 
+- [ ] **T-021** Server configuration via environment
+  - Depends: T-011
+  - *Moved up from Phase 5 on 2026-08-19: T-024 deploys the server, and a deploy needs
+    `PORT`, `CORS_ORIGIN`, default turn duration, and room TTL to be env-driven first.*
+  - Documented defaults, no secrets committed.
+  - Verify: `npm test -- config` passes
+
+- [ ] **T-024** Deploy the server to Northflank's free Sandbox
+  - Depends: T-011, T-021
+  - *Promoted from backlog on 2026-08-19 at the user's request — hosting replaces LAN-only play,
+    so this must land before the app hardcodes how it reaches a server.*
+  - Northflank free Sandbox: always-on, no sleep, no card. Deploy on push to `main` via the
+    platform's native git integration — no Jenkins, no Actions needed for the deploy itself.
+    Configure Socket.io CORS for the app origin. Confirm the public URL serves `wss://`, since
+    iOS ATS and Android cleartext policy both block plain `ws://`.
+  - The server must still run locally over plain `ws://` for fast iteration — hosted and local
+    are both first-class, selected by config, not by editing code.
+  - Verify: `wscat -c wss://<public-host>` connects from a network that is not your LAN, and
+    `GET https://<public-host>/health` returns 200
+
+- [ ] **T-032** Harden room codes for a public server
+  - Depends: T-006, T-024
+  - On a LAN a short code was safe because an attacker had to be on your wifi. Public changes
+    that. Lengthen the code, and rate-limit failed joins per socket so codes can't be swept.
+    Worst case today is a stranger reversing your turn order — cheap to prevent, so prevent it.
+  - Verify: `npm test -- joinRateLimit` passes
+
+- [ ] **T-031** GitHub Actions CI gate _(optional — skip if you want deploys unblocked)_
+  - Depends: T-024
+  - Runs `npm test`, `npm run typecheck`, and `npm run lint` on push and PR. Northflank deploys
+    on its own; this exists so a red test suite is visible before it ships, not to do the deploy.
+  - Verify: a pushed branch shows a green check; a deliberately broken test shows a red one
+
 ---
 
 ## Phase 4 — App (Expo + TypeScript)
@@ -120,15 +153,16 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Verify: `npm run typecheck` exits 0 and `npx expo export --platform android` exits 0
 
 - [ ] **T-015** Typed socket client service
-  - Depends: T-013, T-014
+  - Depends: T-013, T-024
   - Wraps `socket.io-client` with the shared event types. Owns connection state and exposes the
-    latest room snapshot. Server URL is user-entered (LAN IP) and persisted locally.
+    latest room snapshot. Server URL comes from Expo config — the hosted `wss://` URL by
+    default, overridable to a local `ws://` LAN address for development. Not user-entered.
   - Verify: `npm test -- socketClient` passes
 
 - [ ] **T-016** Home screen — create room / join by code
   - Depends: T-015
-  - Name entry, server address entry, Create and Join. Invalid or unknown codes show an error
-    rather than hanging.
+  - Name entry, Create, and Join. No server-address field — hosting removed that whole surface.
+    Invalid or unknown codes show an error rather than hanging.
   - Verify: `npx expo export --platform android` exits 0, plus manual check on device
 
 - [ ] **T-017** Room screen — seat list, current player, direction arrow
@@ -160,27 +194,25 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 ## Phase 5 — v1 completion
 
-- [ ] **T-021** Server configuration via environment
-  - Depends: T-011
-  - Port, default turn duration, room TTL. Documented defaults, no secrets.
-  - Verify: `npm test -- config` passes
-
-- [ ] **T-022** README with LAN setup instructions
-  - Depends: T-014, T-021
-  - How to start the server, find the LAN IP on Windows, and connect Expo Go. Includes the
-    Windows Firewall prompt, which will otherwise silently block the phones.
-  - Verify: follow the README from a clean shell and reach a running server plus a loaded app
+- [ ] **T-022** README — hosted setup and local development
+  - Depends: T-014, T-024
+  - How the hosted deploy works and how to point the app at a local server instead. Local dev
+    still meets the Windows Firewall prompt, so keep that note — it is now a development
+    footnote rather than something every player hits.
+  - Verify: follow the README from a clean shell and reach both a running local server and an
+    app connected to the hosted one
 
 - [ ] **T-023** Two-device end-to-end smoke test
   - Depends: T-018, T-019, T-020, T-022
-  - Written checklist walking the full v1 "done" scenario, run and recorded.
+  - Written checklist walking the full v1 "done" scenario, run and recorded. **One device must
+    be on cellular, not wifi** — that is the whole point of hosting, and it is the one thing a
+    LAN test cannot prove.
   - Verify: every checklist item passes, recorded in `status.md`
 
 ---
 
 ## Backlog — discovered, unscheduled
 
-- [ ] **T-024** Deploy the server to a host (Render / Fly / Railway) so play works off-LAN
 - [ ] **T-025** Host-only turn control lock
 - [ ] **T-026** Drag-to-reorder seats
 - [ ] **T-027** Haptics and sound on turn change
