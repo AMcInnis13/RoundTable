@@ -1,14 +1,14 @@
 # STATUS
 
-_Updated: 2026-08-19 14:31_
+_Updated: 2026-08-19 14:44_
 
 ## Snapshot
 
 - **Phase:** 1 of 5 — Foundation
-- **Progress:** 2 / 26 tasks complete
-- **Current:** none — T-002 complete, nothing claimed
-- **Next:** T-003 — Set up Vitest at the workspace root
-- **Health:** 0 blockers, 1 watch item (TypeScript 7), no test suite yet
+- **Progress:** 3 / 26 tasks complete
+- **Current:** none — T-003 complete, nothing claimed
+- **Next:** T-004 — Set up ESLint and Prettier
+- **Health:** 0 blockers, 1 watch item (TypeScript 7), 1 test passing
 
 ## Blockers
 
@@ -29,6 +29,35 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 14:44 — T-003 → complete
+Vitest 4.1.11 at the workspace root, `environment: "node"`, `include` covering
+`packages/*/src/**/*.test.ts` and `server/src/**/*.test.ts`. Installed with no peer conflict
+against TypeScript 7, which retires half of that watch item. `npm test` reports
+`Test Files 1 passed (1)` and exits 0.
+
+Adding `"type": "module"` to the **root** `package.json` turned out to be required. Without it
+`vitest.config.ts` loads as CommonJS and Vite warns that this breaks under the
+`configLoader: 'native'` default planned for a future major version. Fixed now rather than
+inherited as a failure later. The root is ESM anyway — `packages/shared` already declared it.
+
+Verification went beyond the stated command again, for the same reason as T-002: a test asserting
+`true === true` proves the runner *discovers* tests, not that a failure actually fails the
+command — and a suite that cannot go red is worse than no suite, because it reports success
+forever. Probed both directions. A deliberate `expect(1 + 1).toBe(3)` produced
+`Test Files 1 failed | 1 passed (2)` and **exit code 1**. Probe deleted, final run clean.
+
+`packages/shared/src/harness.test.ts` is a placeholder and is marked for deletion once T-006
+lands real tests.
+
+**Found a gap in the plan while doing this.** The Vitest `include` covers `packages/*` and
+`server` exactly as T-003 specified — but not `app`. T-015 and T-019 are both app-side tasks that
+verify with `npm test`, so they would find no tests and quietly appear to pass. Rather than widen
+the config beyond what this task called for, the fix is recorded on T-015: add
+`app/src/**/*.test.ts` to the include when the first app test lands, and keep app tests to pure
+logic since component tests need a React Native environment that is out of scope.
+
+Next session picks up T-004.
 
 ### 2026-08-19 14:31 — T-002 → complete
 `packages/shared` exists as `@roundtable/shared`: source-only, `"type": "module"`, entry points

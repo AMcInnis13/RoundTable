@@ -4,6 +4,7 @@
   "private": true,
   "description": "Real-time turn tracking for tabletop games",
   "license": "UNLICENSED",
+  "type": "module",
   "workspaces": [
     "packages/*",
     "server",
@@ -20,6 +21,7 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.11"
   }
 }

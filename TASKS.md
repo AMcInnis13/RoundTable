@@ -46,11 +46,24 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     `noUncheckedIndexedAccess` is active. Probe deleted; final run exits 0 clean.
   - Done: 2026-08-19
 
-- [ ] **T-003** Set up Vitest at the workspace root
+- [x] **T-003** Set up Vitest at the workspace root
   - Depends: T-001
   - One root Vitest config covering `packages/shared` and `server`. Include one trivial passing
     test so the harness itself is proven.
-  - Verify: `npm test` runs and reports 0 failures
+  - Vitest 4.1.11, `environment: "node"` — the domain logic and socket handlers both run under
+    plain Node with no DOM and no React Native runtime, so no environment shim is needed.
+  - `packages/shared/src/harness.test.ts` is a smoke test, not a real suite. Delete it once
+    T-006 lands actual tests.
+  - Notes: adding `"type": "module"` to the **root** `package.json` was required. Without it
+    `vitest.config.ts` loads as CommonJS and Vite warns that this breaks under the
+    `configLoader: 'native'` default planned for a future major. Fixed now rather than left to
+    become an error later.
+  - Verify: `npm test` runs and reports 0 failures ✅ — `Test Files 1 passed (1)`,
+    `Tests 1 passed (1)`, exit code 0
+  - Notes: a test asserting `true === true` proves discovery, not that failures fail the
+    command. Probed both directions — a deliberate `expect(1 + 1).toBe(3)` produced
+    `Test Files 1 failed | 1 passed (2)` and **exit code 1**. Probe deleted; final run clean.
+  - Done: 2026-08-19
 
 - [ ] **T-004** Set up ESLint and Prettier
   - Depends: T-002
@@ -189,6 +202,10 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Wraps `socket.io-client` with the shared event types. Owns connection state and exposes the
     latest room snapshot. Server URL comes from Expo config — the hosted `wss://` URL by
     default, overridable to a local `ws://` LAN address for development. Not user-entered.
+  - Notes: T-003 scoped the root Vitest `include` to `packages/*` and `server` as specified, so
+    it does **not** currently match `app`. This task and T-019 both verify with `npm test`, so
+    add `app/src/**/*.test.ts` to the include when the first app-side test lands. Keep app tests
+    to pure logic — component tests would need a React Native environment that is out of scope.
   - Verify: `npm test -- socketClient` passes
 
 - [ ] **T-016** Home screen — create room / join by code
