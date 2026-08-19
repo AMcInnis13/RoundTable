@@ -41,7 +41,7 @@ Two things learned that the next session should not have to rediscover:
 
 Nothing was worked ahead. Next session picks up T-002.
 
-Commit: `22b4ce7`
+Commit: `149eb2c`
 
 ### 2026-08-19 13:52 — plan amended: hosted server replaces LAN-only
 User asked whether the server could be hosted for free rather than working around the Windows
