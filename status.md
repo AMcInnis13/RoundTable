@@ -1,18 +1,26 @@
 # STATUS
 
-_Updated: 2026-08-19 14:02_
+_Updated: 2026-08-19 14:31_
 
 ## Snapshot
 
 - **Phase:** 1 of 5 — Foundation
-- **Progress:** 1 / 26 tasks complete
-- **Current:** none — T-001 complete, nothing claimed
-- **Next:** T-002 — Create `@roundtable/shared` package with strict TypeScript
-- **Health:** 0 blockers, no test suite yet
+- **Progress:** 2 / 26 tasks complete
+- **Current:** none — T-002 complete, nothing claimed
+- **Next:** T-003 — Set up Vitest at the workspace root
+- **Health:** 0 blockers, 1 watch item (TypeScript 7), no test suite yet
 
 ## Blockers
 
 None.
+
+## Watch items
+
+- **TypeScript resolved to 7.0.2**, the Go-based compiler, not the 5.x line. Typechecking works
+  fine, but the ecosystem is the risk: `typescript-eslint` (T-004) and `create-expo-app`
+  (T-014) both may expect 5.x. Both tasks carry a note. Fallback is one command —
+  `npm i -D typescript@~5.9` at the root — and `tsconfig.base.json` needs no changes either way.
+  Not worth pre-solving; worth not being surprised by.
 
 ## Open questions
 
@@ -21,6 +29,32 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 14:31 — T-002 → complete
+`packages/shared` exists as `@roundtable/shared`: source-only, `"type": "module"`, entry points
+aimed straight at `./src/index.ts` with no build step. Compiler options live in root
+`tsconfig.base.json` so `server` and `app` extend one config instead of drifting apart.
+
+`src/index.ts` is deliberately an empty barrel. T-005 fills it with the types and event
+contract; T-002 was only ever the package and its configuration.
+
+**The verification needed more than the stated command.** `npm run typecheck` exits 0 — but over
+a file containing only `export {}` that proves nothing about whether the strict flags took
+effect. So strictness was checked directly: a probe file indexing `string[]` and calling a method
+on the result produced `error TS18048: 'first' is possibly 'undefined'`. That error only appears
+when `noUncheckedIndexedAccess` is on, since the index would otherwise be plain `string`. Probe
+deleted, final run clean. Worth repeating the pattern whenever a config's verification could pass
+vacuously.
+
+Two deliberate settings beyond what the task asked for: `verbatimModuleSyntax` and
+`isolatedModules`. Metro and Babel transpile file-by-file and erase types, so type-only imports
+have to be explicit — without these, T-014 would hit runtime errors that `tsc` alone never
+surfaces. Cheap now, expensive to retrofit once there are files to migrate.
+
+This also resolved the empty-state issue T-001 flagged: with a real workspace on disk, the root's
+`--workspaces` delegation reaches it and exits 0.
+
+Raised one watch item — see above. Next session picks up T-003.
 
 ### 2026-08-19 14:02 — T-001 → complete
 Root `package.json` created: private, workspaces `["packages/*", "server", "app"]`, Node >=20,

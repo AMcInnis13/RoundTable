@@ -27,14 +27,24 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Verify: `npm install` exits 0 ✅ — `up to date, audited 1 package`, exit code 0
   - Done: 2026-08-19
 
-- [ ] **T-002** Create `@roundtable/shared` package with strict TypeScript
+- [x] **T-002** Create `@roundtable/shared` package with strict TypeScript
   - Depends: T-001
   - Source-only package (no build step); server and app consume the TS directly.
     `strict: true`, `noUncheckedIndexedAccess: true`.
-  - Needs its own `typecheck` script (`tsc --noEmit`) for the root's `--workspaces` delegation
-    to reach it. This is also the task that makes the root `npm run typecheck` exit 0 at all —
-    see T-001's notes.
-  - Verify: `npm run typecheck` exits 0
+  - Compiler options live in root `tsconfig.base.json` so `server` and `app` extend one config
+    rather than drifting. `verbatimModuleSyntax` and `isolatedModules` are on deliberately:
+    Metro and Babel transpile file-by-file and erase types, so type-only imports must be
+    explicit or T-014 hits runtime errors that `tsc` alone would never surface.
+  - `src/index.ts` is an intentionally empty barrel (`export {}`). T-005 fills it.
+  - Notes: `npm` resolved `typescript` to **7.0.2** (the Go-based compiler), not the 5.x line.
+    Typecheck works, but ecosystem support is the open risk — see the notes on T-004 and T-014.
+    Fallback if either breaks: `npm i -D typescript@~5.9` at the root.
+  - Verify: `npm run typecheck` exits 0 ✅ — see below
+  - Notes: a passing typecheck over an empty barrel proves nothing, so strictness was verified
+    directly: a probe file indexing `string[]` and calling a method on the result produced
+    `error TS18048: 'first' is possibly 'undefined'`, which only appears when
+    `noUncheckedIndexedAccess` is active. Probe deleted; final run exits 0 clean.
+  - Done: 2026-08-19
 
 - [ ] **T-003** Set up Vitest at the workspace root
   - Depends: T-001
@@ -44,6 +54,10 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 - [ ] **T-004** Set up ESLint and Prettier
   - Depends: T-002
+  - Notes: the root has **TypeScript 7.0.2**. Check `typescript-eslint`'s peer range before
+    installing — if it refuses TS 7, pin the root to `typescript@~5.9` rather than forcing the
+    install with `--legacy-peer-deps`. A silenced peer warning here becomes a confusing lint
+    failure later.
   - Verify: `npm run lint` exits 0
 
 ---
@@ -165,6 +179,9 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Expo managed workflow, TypeScript. Metro must resolve `@roundtable/shared` from the
     workspace root — this needs explicit `metro.config.js` `watchFolders` and
     `nodeModulesPaths`. Prove the import by using a real shared symbol on screen.
+  - Notes: the root has **TypeScript 7.0.2**, while `create-expo-app` templates expect the 5.x
+    line. If Expo's own types or `expo-doctor` reject it, pin the root to `typescript@~5.9` —
+    `tsconfig.base.json` needs no changes either way, only the compiler version.
   - Verify: `npm run typecheck` exits 0 and `npx expo export --platform android` exits 0
 
 - [ ] **T-015** Typed socket client service
