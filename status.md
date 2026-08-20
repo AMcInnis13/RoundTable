@@ -1,14 +1,14 @@
 # STATUS
 
-_Updated: 2026-08-19 16:04_
+_Updated: 2026-08-19 16:12_
 
 ## Snapshot
 
 - **Phase:** 2 of 5 — Domain model
-- **Progress:** 8 / 30 tasks complete
-- **Current:** none — T-007 complete, nothing claimed
-- **Next:** T-008 — Pure turn logic (next, previous, reverse)
-- **Health:** 0 blockers, 1 watch item, 2 open questions for T-008. `npm run verify` green: 47
+- **Progress:** 9 / 30 tasks complete
+- **Current:** none — T-008 complete, nothing claimed
+- **Next:** T-009 — Turn timer state (last task in Phase 2)
+- **Health:** 0 blockers, 1 watch item, 1 open question for T-009. `npm run verify` green: 79
   tests, typecheck and lint clean.
 
 ## Blockers
@@ -31,6 +31,44 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 16:12 — T-008 → complete
+`turnLogic.ts` provides `nextTurn`, `previousTurn`, `reverseDirection`, plus the shared
+`firstConnectedSeat` and `nextSeatIndex` helpers. 79 tests green across three suites.
+
+**Answered the question T-007 handed over: yes, leaving skips disconnected players too.**
+`leaveRoom` now calls `firstConnectedSeat` instead of restating adjacency, so "who is next" has
+exactly one definition. Two copies of that rule sitting in two files would have drifted the first
+time either was touched, and the drift would have shown up as a turn landing on the wrong person
+in a live game — nearly impossible to reproduce after the fact.
+
+Two semantics worth stating plainly, because both could reasonably have gone the other way:
+
+- `previousTurn` steps against the direction but does **not** flip it. It is an undo, so the next
+  advance still goes the original way.
+- `reverseDirection` leaves the pointer where it is. The current player keeps their turn;
+  reversing changes who comes *next*. Advancing as well would cost the table a turn every time
+  someone reversed, which is not what the word means at a table.
+
+**A failing test earned its keep.** I had written one asserting that `nextTurn` leaves the
+pointer alone when nobody in the ring is connected. It failed — the pointer advanced one seat,
+because `firstConnectedSeat` falls back to the first seat it considered rather than the caller's
+previous position. That forced a real decision instead of an accidental one: advancing is
+correct, since a Next that silently does nothing reads as a broken app. The test and the
+docstring were both wrong; the code was right. Fixed both to say so.
+
+Two suites sweep **every** connected/disconnected combination by bitmask, for ring sizes 1–6 in
+both directions, asserting the result is always a real seat and always prefers a connected one
+when any exists. Hand-picked cases would not have covered runs of consecutive disconnected
+players that wrap the end of the ring, which is exactly where this logic is most likely to be
+wrong.
+
+One question still deferred, now recorded on T-009: nothing resets `turnStartedAt` yet, so a new
+holder inherits a partly-elapsed turn. T-009 also needs to decide whether a *leave* that
+transfers the turn restarts the clock — there is a real argument each way, since a full turn is
+fairer but a player could otherwise leave and rejoin to refresh their own timer.
+
+Next session picks up T-009, the last task in Phase 2.
 
 ### 2026-08-19 16:04 — T-007 → complete
 `roomReducer.ts` provides `createRoom`, `joinRoom`, `leaveRoom`, plus `findSeatIndex` and

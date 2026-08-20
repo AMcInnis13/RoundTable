@@ -206,26 +206,46 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     and filed as T-036.
   - Done: 2026-08-19
 
-- [ ] **T-008** Pure turn logic — next, previous, reverse
+- [x] **T-008** Pure turn logic — next, previous, reverse
   - Depends: T-007
   - `next` moves one seat in the current direction with wraparound; `previous` moves against it;
     `reverse` flips direction without advancing the pointer. Disconnected players are skipped.
     Must behave correctly at 1 player and at 2 players (where cw and ccw are indistinguishable).
-  - **Open question inherited from T-007:** `leaveRoom` passes the turn to the *adjacent* seat
-    in the current direction, without skipping disconnected players — skip semantics were left
-    to this task rather than being defined twice. So the pointer can currently come to rest on a
-    disconnected player. Decide here whether leaving should skip too, and if so, share one
-    helper with `next`/`previous` instead of duplicating the rule.
-  - **Also inherited:** when a leave transfers the turn, `turnStartedAt` is *not* reset, so the
-    new holder inherits a partly-elapsed turn. T-009 owns timer semantics — confirm there
-    whether a transfer should restart the clock.
-  - Verify: `npm run verify` exits 0, with a `turnLogic` suite
+  - **Resolved the inherited skip question: yes, leaving skips too.** `leaveRoom` now calls
+    `firstConnectedSeat` from this module rather than restating adjacency, so "who is next" has
+    exactly one definition shared with `nextTurn`. Two copies of that rule would have drifted.
+  - `previousTurn` steps against the direction but does **not** flip it — it is an undo, so the
+    following `nextTurn` still moves the original way.
+  - `reverseDirection` leaves the pointer alone. The current player keeps their turn; reversing
+    changes who comes *next*. Advancing as well would cost the table a turn every reverse, which
+    is not what the word means at a table.
+  - Notes: a test forced a genuine semantic decision into the open. When **no** player in the
+    ring is connected, `nextTurn` advances exactly one seat rather than staying put — a Next
+    that silently does nothing reads as a broken app. Barely reachable, since anyone able to
+    emit `next_turn` is by definition connected, but now it is decided rather than accidental.
+  - Notes: still deferred to T-009 — a leave or advance does not reset `turnStartedAt`, so a new
+    holder inherits a partly-elapsed turn. T-009 owns that.
+  - Verify: `npm run verify` exits 0 ✅ — typecheck clean, lint clean,
+    `Test Files 3 passed (3)`, `Tests 79 passed (79)`. `turnLogic` contributes 29; `roomReducer`
+    gained 3 covering the new skip-on-leave behaviour.
+  - Notes: two suites sweep **every connected/disconnected combination** via bitmask for ring
+    sizes 1–6 in both directions, asserting the result is always a real seat and always prefers
+    a connected one when any exists. Hand-picked cases would not have covered the runs of
+    consecutive disconnected players that wrap the end of the ring.
+  - Done: 2026-08-19
 
 - [ ] **T-009** Turn timer state
   - Depends: T-008
   - Store `turnStartedAt` and `turnDurationMs` only. Remaining time is *derived*, never stored
     or ticked server-side — that keeps all devices agreeing without a broadcast every second.
     Advancing or reversing a turn resets `turnStartedAt`.
+  - **Inherited from T-007/T-008:** `nextTurn`, `previousTurn`, `reverseDirection`, and
+    `leaveRoom` currently move the pointer without touching `turnStartedAt`, so a new holder
+    inherits a partly-elapsed turn. Wire the reset here — these functions take no `now`
+    parameter yet, so decide whether to thread one through or wrap them.
+  - Decide explicitly whether a **leave** that transfers the turn restarts the clock. Arguments
+    both ways: the new holder deserves a full turn, but a player could otherwise leave and
+    rejoin to refresh the timer. Whichever way, state it in the task record.
   - Verify: `npm run verify` exits 0, with a `turnTimer` suite
 
 ---

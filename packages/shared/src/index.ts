@@ -38,3 +38,12 @@ export {
   MAX_PLAYERS_PER_ROOM,
 } from "./roomReducer";
 export type { CreateRoomInput, RoomMember } from "./roomReducer";
+
+export {
+  firstConnectedSeat,
+  nextSeatIndex,
+  nextTurn,
+  oppositeDirection,
+  previousTurn,
+  reverseDirection,
+} from "./turnLogic";

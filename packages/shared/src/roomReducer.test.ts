@@ -239,6 +239,47 @@ describe("leaveRoom", () => {
     }
   });
 
+  it("skips disconnected players when the current player leaves", () => {
+    // T-008 decided leaving uses the same skip rule as nextTurn, via the shared
+    // firstConnectedSeat helper — otherwise the turn could land on someone who
+    // is not there, and the two rules would drift apart over time.
+    const base = roomOf(["a", "b", "c", "d"], "cw");
+    const withDropped: RoomState = {
+      ...base,
+      currentSeatIndex: 0,
+      players: base.players.map((p) => (p.id === "b" ? { ...p, connected: false } : p)),
+    };
+
+    const after = unwrap(leaveRoom(withDropped, "a"));
+    expect(turnHolder(after)).toBe("c");
+  });
+
+  it("skips disconnected players counter-clockwise too", () => {
+    const base = roomOf(["a", "b", "c", "d"], "ccw");
+    const withDropped: RoomState = {
+      ...base,
+      currentSeatIndex: 0,
+      players: base.players.map((p) => (p.id === "d" ? { ...p, connected: false } : p)),
+    };
+
+    const after = unwrap(leaveRoom(withDropped, "a"));
+    expect(turnHolder(after)).toBe("c");
+  });
+
+  it("still moves the turn when every remaining player is disconnected", () => {
+    const base = roomOf(["a", "b", "c"], "cw");
+    const allDropped: RoomState = {
+      ...base,
+      currentSeatIndex: 0,
+      players: base.players.map((p) => (p.id === "a" ? p : { ...p, connected: false })),
+    };
+
+    const after = unwrap(leaveRoom(allDropped, "a"));
+    expect(after.currentSeatIndex).toBeGreaterThanOrEqual(0);
+    expect(after.currentSeatIndex).toBeLessThan(after.players.length);
+    expect(turnHolder(after)).not.toBe("a");
+  });
+
   it("empties the room when the last player leaves", () => {
     const after = unwrap(leaveRoom(roomOf(["a"]), "a"));
     expect(after.players).toEqual([]);

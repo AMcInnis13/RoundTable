@@ -12,8 +12,9 @@
  * index — rather than trying to patch the number arithmetically.
  */
 
+import { firstConnectedSeat } from "./turnLogic";
 import type { Ack, RoomErrorCode } from "./events";
-import type { Direction, Player, PlayerId, RoomCode, RoomState } from "./types";
+import type { Player, PlayerId, RoomCode, RoomState } from "./types";
 
 /**
  * Generous for any tabletop game — the largest common table is well under this
@@ -51,22 +52,6 @@ export function findSeatIndex(room: RoomState, playerId: PlayerId): number {
 /** The player whose turn it currently is, or undefined in an empty room. */
 export function currentPlayer(room: RoomState): Player | undefined {
   return room.players[room.currentSeatIndex];
-}
-
-/**
- * The id of the seat adjacent to `index` in `direction`, wrapping the ring.
- * Adjacency only — it does not skip disconnected players, which is T-008's
- * concern.
- */
-function neighbourId(
-  players: readonly Player[],
-  index: number,
-  direction: Direction,
-): PlayerId | undefined {
-  const size = players.length;
-  if (size === 0) return undefined;
-  const step = direction === "cw" ? 1 : -1;
-  return players[(index + step + size) % size]?.id;
 }
 
 export function createRoom(input: CreateRoomInput): Ack<RoomState> {
@@ -121,10 +106,9 @@ export function joinRoom(room: RoomState, member: RoomMember): Ack<RoomState> {
  *   down one, so the raw index would now point at the wrong person.
  * - The leaver sits **after** — the index is still correct by luck, not design.
  * - The leaver **is** the current player — the turn has to go somewhere, so it
- *   passes to the adjacent seat in the current direction.
- *
- * Resolving the holder's id first and looking it up afterwards makes all three
- * fall out of the same code path.
+ *   passes to the next *connected* seat in the current direction, using
+ *   `firstConnectedSeat` from T-008 rather than restating the skip rule here.
+ *   One definition of "who is next", shared with `nextTurn`.
  */
 export function leaveRoom(room: RoomState, playerId: PlayerId): Ack<RoomState> {
   const leavingIndex = findSeatIndex(room, playerId);
@@ -139,18 +123,27 @@ export function leaveRoom(room: RoomState, playerId: PlayerId): Ack<RoomState> {
   }
 
   const holder = currentPlayer(room);
-  const holderId =
-    holder && holder.id !== playerId
-      ? holder.id
-      : neighbourId(room.players, leavingIndex, room.direction);
+  if (holder && holder.id !== playerId) {
+    // Someone else left. The same person keeps the turn; only their index moved.
+    const movedTo = remaining.findIndex((player) => player.id === holder.id);
+    return succeed({
+      ...room,
+      players: remaining,
+      currentSeatIndex: movedTo === -1 ? 0 : movedTo,
+    });
+  }
 
-  const nextIndex = remaining.findIndex((player) => player.id === holderId);
+  // The current player left. Removing them already shifted the ring, so the
+  // seat that "comes next" now sits at the leaver's own index going clockwise,
+  // or one before it going counter-clockwise.
+  const start =
+    room.direction === "cw"
+      ? leavingIndex % remaining.length
+      : (leavingIndex - 1 + remaining.length) % remaining.length;
 
   return succeed({
     ...room,
     players: remaining,
-    // -1 is unreachable given the branches above, but falling back to a valid
-    // seat is cheaper than trusting that and being wrong.
-    currentSeatIndex: nextIndex === -1 ? 0 : nextIndex,
+    currentSeatIndex: firstConnectedSeat(remaining, start, room.direction),
   });
 }
