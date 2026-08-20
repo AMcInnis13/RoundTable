@@ -28,3 +28,13 @@ export {
   ROOM_CODE_LENGTH,
 } from "./roomCode";
 export type { GenerateRoomCodeOptions } from "./roomCode";
+
+export {
+  createRoom,
+  currentPlayer,
+  findSeatIndex,
+  joinRoom,
+  leaveRoom,
+  MAX_PLAYERS_PER_ROOM,
+} from "./roomReducer";
+export type { CreateRoomInput, RoomMember } from "./roomReducer";

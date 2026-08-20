@@ -41,8 +41,7 @@ export interface RoomError {
  * forced by the type system to handle the failure branch.
  */
 export type Ack<T> =
-  | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly error: RoomError };
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: RoomError };
 
 /** Returned when a socket successfully creates or joins a room. */
 export interface JoinedRoom {

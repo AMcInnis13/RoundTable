@@ -1,15 +1,15 @@
 # STATUS
 
-_Updated: 2026-08-19 15:52_
+_Updated: 2026-08-19 16:04_
 
 ## Snapshot
 
 - **Phase:** 2 of 5 — Domain model
-- **Progress:** 7 / 29 tasks complete
-- **Current:** none — T-035 complete, nothing claimed
-- **Next:** T-007 — Pure room reducer (create, join, leave, seat assignment)
-- **Health:** 0 blockers, 1 watch item. `npm run verify` green: 21 tests, typecheck and lint
-  clean.
+- **Progress:** 8 / 30 tasks complete
+- **Current:** none — T-007 complete, nothing claimed
+- **Next:** T-008 — Pure turn logic (next, previous, reverse)
+- **Health:** 0 blockers, 1 watch item, 2 open questions for T-008. `npm run verify` green: 47
+  tests, typecheck and lint clean.
 
 ## Blockers
 
@@ -31,6 +31,47 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 16:04 — T-007 → complete
+`roomReducer.ts` provides `createRoom`, `joinRoom`, `leaveRoom`, plus `findSeatIndex` and
+`currentPlayer`. All pure — nothing mutates, nothing reads the clock (`now` is injected),
+nothing touches a socket. 26 new tests; the full gate is green at 47.
+
+**The one decision worth remembering:** `leaveRoom` never patches `currentSeatIndex`
+arithmetically. It resolves *which player* should hold the turn, removes the leaver, then looks
+that player's new index up. An index into an array that just changed length is precisely where
+off-by-one bugs live, and doing it by identity makes all three cases — leaver sits before the
+current player, after them, or *is* them — fall out of a single code path instead of three
+hand-tuned branches.
+
+Two tests are **exhaustive rather than sampled**: every ring size 2–6 × every current seat ×
+every leaver × both directions, asserting the index always lands on a real seat and that the turn
+is never handed to the player who just left. Hand-picked cases would plausibly have missed a
+wraparound combination, and this is the file where that would hurt most.
+
+Also settled: joining never disturbs whose turn it is — a latecomer sits at the end of the table
+rather than interrupting the round. And the reducers return `Ack<RoomState>`, reusing the event
+contract's result type rather than inventing a parallel `Result`, so T-011 becomes close to
+`ack(reducerResult)`.
+
+`MAX_PLAYERS_PER_ROOM = 16` exists because T-005 defined a `ROOM_FULL` error that nothing could
+raise. The number is a judgement call, not a protocol constraint.
+
+**Found another gap in the gate.** `events.ts` had been unformatted since **T-005** and passed
+`verify` three times, because `verify` runs typecheck, lint, and test but no format check. Same
+shape as the T-006 finding — the gate did not cover what it was assumed to cover. Normalised the
+formatting and filed **T-036** to add `prettier --check` to `verify`. Worth noticing that this is
+the second time the *gate itself* was the thing at fault rather than the code.
+
+Two open questions were handed to T-008 rather than answered here, both recorded on that task:
+
+- `leaveRoom` passes the turn to the **adjacent** seat without skipping disconnected players.
+  Skip semantics belong to T-008, and defining them twice would guarantee they diverge — so the
+  pointer can currently rest on a disconnected player until T-008 decides.
+- A leave that transfers the turn does **not** reset `turnStartedAt`, so the new holder inherits
+  a partly-elapsed turn. T-009 owns timer semantics and should confirm.
+
+Task count 29 → 30. Next session picks up T-008.
 
 ### 2026-08-19 15:52 — T-035 → complete (promoted from backlog)
 `npm run verify` now chains typecheck → lint → test, ordered so the cheapest and most diagnostic

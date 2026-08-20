@@ -175,21 +175,50 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     clean: 7 done, 1 in progress, 0 blocked, no `Done:` without `[x]`.
   - Done: 2026-08-19
 
-- [ ] **T-007** Pure room reducer — create, join, leave, seat assignment
+- [x] **T-007** Pure room reducer — create, join, leave, seat assignment
   - Depends: T-005, T-035
   - Creating a room seats the creator first and stamps `createdBy`. Joining appends to the seat
     ring. Leaving must not corrupt `currentSeatIndex` when the leaver sits before, at, or after
     the current seat. Duplicate names allowed; duplicate player IDs are not.
   - **The room outlives its creator.** If `createdBy` leaves, play continues unchanged and no
     ownership transfers — there is no privileged role in v1 to transfer.
-  - Verify: `npm run verify` exits 0, with the `roomReducer` suite covering a
-    creator-leaves-mid-game case
+  - **Key implementation decision:** `leaveRoom` resolves *which player* should hold the turn,
+    then looks up their new index — it never patches `currentSeatIndex` arithmetically. An index
+    into an array that just changed length is exactly where off-by-one bugs live, and this makes
+    all three cases (leaver before / after / is the current player) fall out of one code path.
+  - Joining never disturbs whose turn it is: a latecomer sits at the end of the table rather
+    than interrupting the round.
+  - Reuses `Ack<RoomState>` from the event contract as the reducer's result type rather than
+    inventing a parallel `Result`. Shape is identical, and it makes T-011 close to
+    `ack(reducerResult)`.
+  - `MAX_PLAYERS_PER_ROOM = 16` — needed because T-005 defined a `ROOM_FULL` error that nothing
+    could yet raise. Generous for any table, still bounds per-room memory on a public server.
+    No protocol reason for that exact number.
+  - Verify: `npm run verify` exits 0 ✅ — typecheck clean, lint clean,
+    `Test Files 2 passed (2)`, `Tests 47 passed (47)`. The `roomReducer` suite contributes 26,
+    including a `when the creator leaves mid-game` block.
+  - Notes: two of those tests are **exhaustive rather than sampled** — every ring size 2–6 ×
+    every current seat × every leaver × both directions, asserting that `currentSeatIndex`
+    always lands on a real seat and that the turn is never handed to the player who just left.
+    Hand-picked cases would likely have missed a wraparound combination.
+  - Notes: found formatting drift while finishing — `events.ts` had been unformatted since
+    **T-005** and passed the gate three times, because `verify` has no format check. Normalised,
+    and filed as T-036.
+  - Done: 2026-08-19
 
 - [ ] **T-008** Pure turn logic — next, previous, reverse
   - Depends: T-007
   - `next` moves one seat in the current direction with wraparound; `previous` moves against it;
     `reverse` flips direction without advancing the pointer. Disconnected players are skipped.
     Must behave correctly at 1 player and at 2 players (where cw and ccw are indistinguishable).
+  - **Open question inherited from T-007:** `leaveRoom` passes the turn to the *adjacent* seat
+    in the current direction, without skipping disconnected players — skip semantics were left
+    to this task rather than being defined twice. So the pointer can currently come to rest on a
+    disconnected player. Decide here whether leaving should skip too, and if so, share one
+    helper with `next`/`previous` instead of duplicating the rule.
+  - **Also inherited:** when a leave transfers the turn, `turnStartedAt` is *not* reset, so the
+    new holder inherits a partly-elapsed turn. T-009 owns timer semantics — confirm there
+    whether a transfer should restart the clock.
   - Verify: `npm run verify` exits 0, with a `turnLogic` suite
 
 - [ ] **T-009** Turn timer state
@@ -343,6 +372,14 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 ---
 
 ## Backlog — discovered, unscheduled
+
+- [ ] **T-036** Add `prettier --check` to the `verify` gate
+  - Surfaced during T-007. `verify` runs typecheck, lint, and test — but not a format check, so
+    unformatted code passes it. `events.ts` had been drifting since **T-005** and nothing
+    caught it across three tasks. Same shape as the T-006 finding: the gate did not cover what
+    it was assumed to cover.
+  - Add `prettier --check .` to `verify`, ahead of the test step. Cheap, and it makes formatting
+    a gate rather than a habit — the same argument that justified T-035.
 
 - [ ] **T-033** Let the room creator choose the turn duration at `create_room`
   - Surfaced during T-005. v1 takes the duration from server config (T-021) only, so every room
