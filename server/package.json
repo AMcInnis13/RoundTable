@@ -1,0 +1,19 @@
+{
+  "name": "@roundtable/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Authoritative Socket.io server for RoundTable",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@roundtable/shared": "*",
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  }
+}

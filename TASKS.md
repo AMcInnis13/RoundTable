@@ -272,11 +272,40 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 ## Phase 3 — Server
 
-- [ ] **T-010** Express + Socket.io server bootstrap
+- [x] **T-010** Express + Socket.io server bootstrap
   - Depends: T-003, T-005
   - Binds `0.0.0.0` so phones on the LAN can reach it. Prints its LAN IP and port on start so
     you can type it into the app. `GET /health` returns 200.
-  - Verify: `npm run verify` exits 0, with a `serverHealth` suite
+  - **Construction is separate from listening.** `createRoundTableServer()` builds the Express
+    app, HTTP server, and typed Socket.io instance without binding; `index.ts` is the only place
+    that listens. Tests therefore start instances on port 0 and shut them down cleanly instead
+    of fighting over a fixed port or a dev server left running.
+  - The Socket.io instance is typed `Server<ClientToServerEvents, ServerToClientEvents>` against
+    the shared contract, so T-011's handlers are checked against it rather than trusted.
+  - **Bootstrap only — no event handlers registered.** T-011 wires the contract to the Phase 2
+    reducers. The `Socket.io attachment` test asserts the transport is mounted and sharing the
+    HTTP server, which is the part T-011 depends on.
+  - `findLanAddresses` takes injectable interfaces, so it is tested against a fixed fixture
+    rather than whatever network the machine is on. Drops loopback and IPv6 — neither helps
+    anyone typing an address into a phone, and `localhost` on a phone resolves to the phone.
+  - Notes: added `tsx` for the dev/start scripts. Node's native type stripping cannot run this
+    source directly, because `@roundtable/shared` uses extensionless relative imports that the
+    ESM resolver rejects. The alternative — adding `.js` to every import in `shared` — would
+    have been more invasive for a package Metro also consumes. Revisit at T-024 if running
+    through `tsx` in production is unwelcome.
+  - Notes: `PORT` is read with a default of 3000, the minimum needed to listen anywhere. T-021
+    formalises configuration and validation.
+  - Notes: CORS is `origin: "*"`. Fine while the app is the only client and there is nothing to
+    protect; T-021 makes it configurable and T-024 should narrow it once public.
+  - Verify: `npm run verify` exits 0 ✅ — typecheck clean across both workspaces, lint clean,
+    `Test Files 5 passed (5)`, `Tests 112 passed (112)`. `serverHealth` contributes 10.
+  - Notes: the suite exercises `createRoundTableServer`, **not** `index.ts` — so binding and the
+    LAN print would have gone unrun. Verified separately against a real process:
+    `PORT=3999 npx tsx server/src/index.ts` printed
+    `listening on 0.0.0.0:3999` and `network: http://192.168.1.245:3999/health`; `curl /health`
+    returned `{"status":"ok"}` with HTTP 200, and the engine.io handshake returned 200 on the
+    same port.
+  - Done: 2026-08-19
 
 - [ ] **T-011** Wire socket handlers to the reducer, with an in-memory room registry
   - Depends: T-007, T-010

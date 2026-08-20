@@ -1,15 +1,15 @@
 # STATUS
 
-_Updated: 2026-08-19 16:26_
+_Updated: 2026-08-19 16:41_
 
 ## Snapshot
 
-- **Phase:** 2 of 5 — Domain model ✅ **complete**
-- **Progress:** 10 / 30 tasks complete
-- **Current:** none — T-009 complete, nothing claimed
-- **Next:** T-010 — Express + Socket.io server bootstrap (starts Phase 3)
-- **Health:** 0 blockers, 1 watch item, 1 decision awaiting review. `npm run verify` green: 102
-  tests, typecheck and lint clean.
+- **Phase:** 3 of 5 — Server
+- **Progress:** 11 / 30 tasks complete
+- **Current:** none — T-010 complete, nothing claimed
+- **Next:** T-011 — Wire socket handlers to the reducer, with an in-memory room registry
+- **Health:** 0 blockers, 1 watch item, 1 decision awaiting review. `npm run verify` green: 112
+  tests, typecheck and lint clean across both workspaces.
 
 ## Blockers
 
@@ -43,6 +43,42 @@ only then.** Flipping it back is a two-line change — give `reverseDirection` a
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 16:41 — T-010 → complete, Phase 3 begins
+The `server` workspace exists — the path T-001 declared and left empty. Express 5 with
+`GET /health`, a Socket.io instance typed against the shared contract, and LAN address discovery
+for local development. 112 tests green; typecheck now covers two workspaces.
+
+**Construction is deliberately separate from listening.** `createRoundTableServer()` builds the
+app, HTTP server, and `io` without binding; `index.ts` is the only place that listens. That lets
+every test start its own instance on port 0 and tear it down, rather than contending for a fixed
+port with each other or with a dev server the developer forgot to stop. Tests that fail because
+something else holds port 3000 are the kind that erode trust in the suite.
+
+The Socket.io instance is typed `Server<ClientToServerEvents, ServerToClientEvents>`, so T-011's
+handlers will be **checked against the contract rather than trusted to match it**. That is the
+payoff for the shared package existing at all.
+
+**The suite would have missed the thing the task actually asked for.** `serverHealth.test.ts`
+exercises `createRoundTableServer` — but binding `0.0.0.0` and printing the LAN address live in
+`index.ts`, which no test imports. A green gate would have said nothing about either. Verified
+against a real process instead: `PORT=3999 npx tsx server/src/index.ts` printed
+`listening on 0.0.0.0:3999` and `network: http://192.168.1.245:3999/health`, and `curl` got
+`{"status":"ok"}` with HTTP 200 plus a 200 on the engine.io handshake. Third time now that the
+stated verification and the stated requirement have not been the same thing.
+
+Two dependency notes worth carrying forward:
+
+- **`tsx` was added** for the dev and start scripts. Node's native type stripping cannot run this
+  source directly, because `@roundtable/shared` uses extensionless relative imports that the ESM
+  resolver rejects. Adding `.js` to every import in `shared` would have been the alternative, and
+  more invasive for a package Metro also consumes. If running through `tsx` in production is
+  unwelcome, T-024 is the place to revisit it.
+- **CORS is `origin: "*"`**, which is fine while the app is the only client and there is nothing
+  to protect. T-021 makes it configurable; T-024 should narrow it once the server is public.
+
+Next session picks up T-011 — the in-memory room registry, and the first place the Phase 2
+reducers get called from a socket.
 
 ### 2026-08-19 16:26 — T-009 → complete, Phase 2 done
 `turnTimer.ts` holds the derivation — `turnEndsAt`, `turnElapsedMs`, `turnRemainingMs`,
