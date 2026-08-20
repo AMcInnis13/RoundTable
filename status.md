@@ -1,19 +1,31 @@
 # STATUS
 
-_Updated: 2026-08-19 16:12_
+_Updated: 2026-08-19 16:26_
 
 ## Snapshot
 
-- **Phase:** 2 of 5 — Domain model
-- **Progress:** 9 / 30 tasks complete
-- **Current:** none — T-008 complete, nothing claimed
-- **Next:** T-009 — Turn timer state (last task in Phase 2)
-- **Health:** 0 blockers, 1 watch item, 1 open question for T-009. `npm run verify` green: 79
+- **Phase:** 2 of 5 — Domain model ✅ **complete**
+- **Progress:** 10 / 30 tasks complete
+- **Current:** none — T-009 complete, nothing claimed
+- **Next:** T-010 — Express + Socket.io server bootstrap (starts Phase 3)
+- **Health:** 0 blockers, 1 watch item, 1 decision awaiting review. `npm run verify` green: 102
   tests, typecheck and lint clean.
 
 ## Blockers
 
 None.
+
+## Awaiting review — one deliberate deviation
+
+**T-009 did not implement "reversing resets the turn clock", which its own task text called
+for.** T-008 had established that `reverseDirection` leaves the pointer where it is, so the turn
+does not change hands; resetting would hand the current player a fresh full timer every time they
+tapped Reverse. Since Reverse is most often used to *correct* the arrow rather than as a play,
+that reads as free time rather than a feature.
+
+The rule implemented instead is one sentence: **the clock resets when the turn changes hands, and
+only then.** Flipping it back is a two-line change — give `reverseDirection` a `now` and wrap in
+`startTurn`. Say so if you want the original behaviour.
 
 ## Watch items
 
@@ -31,6 +43,50 @@ None.
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 16:26 — T-009 → complete, Phase 2 done
+`turnTimer.ts` holds the derivation — `turnEndsAt`, `turnElapsedMs`, `turnRemainingMs`,
+`turnOvertimeMs`, `isTurnExpired` — plus `startTurn`, the single place `turnStartedAt` is ever
+written. 102 tests green.
+
+Nothing stores a countdown and nothing ticks. Two numbers on the room, `now` passed in by the
+caller, and every client computes the same figure from them. That is the whole reason the server
+never broadcasts per-second — and the reason T-013's clock offset matters, since an uncorrected
+client clock would render a different number from everyone else's.
+
+Both clamps are deliberate. `turnElapsedMs` cannot go negative, because a client whose corrected
+clock still trails the server's would otherwise render a turn that has not begun; showing one
+that just started is the less confusing lie. `turnRemainingMs` cannot go negative either —
+callers wanting time *past* the limit ask `turnOvertimeMs`, which keeps "has it expired" a clean
+boolean.
+
+**The reset rule collapsed to one sentence: the clock resets when the turn changes hands, and
+only then.** `nextTurn` and `previousTurn` reset, including in a room of one where the same
+player takes another turn — they deliberately advanced, so a fresh timer is what they expect.
+`leaveRoom` resets only when the departing player *was* the holder. `joinRoom` and
+`reverseDirection` never do.
+
+That last one is a **deviation from what T-009's task text asked for**, which said advancing *or
+reversing* resets. It is flagged in Awaiting Review above rather than buried here. Briefly: T-008
+had already settled that reversing does not move the pointer, so the turn has not changed hands,
+and resetting would give the current player a free full timer per tap. `reverseDirection` takes
+no `now` at all now, so the type signature states the semantics rather than relying on someone
+reading a comment.
+
+Also settled the question T-008 deferred: a leave that transfers the turn **does** reset. The
+inheriting player should not get the two seconds their predecessor had left, and there is no
+exploit in it — the leaver gives up their seat and the turn moves away from them.
+
+`now` was threaded through `nextTurn`, `previousTurn`, and `leaveRoom` rather than left to
+call-site wrapping. Wrapping would have worked and touched fewer tests, but it makes the reset
+something T-011 has to remember; a required parameter makes it something T-011 cannot forget.
+That cost 42 mechanical call-site updates in existing suites, done by balanced-paren matching
+rather than regex, since the calls nest.
+
+**Phase 2 is complete.** The entire turn model — seats, joins, leaves, direction, wraparound,
+disconnect skipping, and the timer — is pure functions with 102 tests and no network anywhere
+near it. Phase 3 wraps it in Socket.io, and that ordering is exactly what makes T-011 a thin
+wrapper rather than the place all this logic gets debugged over a wire.
 
 ### 2026-08-19 16:12 — T-008 → complete
 `turnLogic.ts` provides `nextTurn`, `previousTurn`, `reverseDirection`, plus the shared

@@ -13,6 +13,7 @@
  */
 
 import { firstConnectedSeat } from "./turnLogic";
+import { startTurn } from "./turnTimer";
 import type { Ack, RoomErrorCode } from "./events";
 import type { Player, PlayerId, RoomCode, RoomState } from "./types";
 
@@ -109,8 +110,12 @@ export function joinRoom(room: RoomState, member: RoomMember): Ack<RoomState> {
  *   passes to the next *connected* seat in the current direction, using
  *   `firstConnectedSeat` from T-008 rather than restating the skip rule here.
  *   One definition of "who is next", shared with `nextTurn`.
+ *
+ * The turn clock restarts only in that third case. Someone else leaving must
+ * not interrupt a turn in progress, but a player who inherits the turn should
+ * not also inherit the two seconds their predecessor had left.
  */
-export function leaveRoom(room: RoomState, playerId: PlayerId): Ack<RoomState> {
+export function leaveRoom(room: RoomState, playerId: PlayerId, now: number): Ack<RoomState> {
   const leavingIndex = findSeatIndex(room, playerId);
   if (leavingIndex === -1) {
     return fail("NOT_IN_ROOM", "That player is not seated in this room.");
@@ -141,9 +146,14 @@ export function leaveRoom(room: RoomState, playerId: PlayerId): Ack<RoomState> {
       ? leavingIndex % remaining.length
       : (leavingIndex - 1 + remaining.length) % remaining.length;
 
-  return succeed({
-    ...room,
-    players: remaining,
-    currentSeatIndex: firstConnectedSeat(remaining, start, room.direction),
-  });
+  return succeed(
+    startTurn(
+      {
+        ...room,
+        players: remaining,
+        currentSeatIndex: firstConnectedSeat(remaining, start, room.direction),
+      },
+      now,
+    ),
+  );
 }

@@ -161,7 +161,7 @@ describe("joinRoom", () => {
 
 describe("leaveRoom", () => {
   it("rejects a player who is not seated", () => {
-    const result = leaveRoom(roomOf(["a", "b"]), "ghost");
+    const result = leaveRoom(roomOf(["a", "b"]), "ghost", NOW);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe("NOT_IN_ROOM");
   });
@@ -169,40 +169,40 @@ describe("leaveRoom", () => {
   it("keeps the same player on turn when someone BEFORE them leaves", () => {
     // [a, b, c], c is on turn at index 2. Removing a shifts c down to index 1.
     const room = { ...roomOf(["a", "b", "c"]), currentSeatIndex: 2 };
-    const after = unwrap(leaveRoom(room, "a"));
+    const after = unwrap(leaveRoom(room, "a", NOW));
     expect(turnHolder(after)).toBe("c");
     expect(after.currentSeatIndex).toBe(1);
   });
 
   it("keeps the same player on turn when someone AFTER them leaves", () => {
     const room = { ...roomOf(["a", "b", "c"]), currentSeatIndex: 0 };
-    const after = unwrap(leaveRoom(room, "c"));
+    const after = unwrap(leaveRoom(room, "c", NOW));
     expect(turnHolder(after)).toBe("a");
     expect(after.currentSeatIndex).toBe(0);
   });
 
   it("passes the turn clockwise when the current player leaves", () => {
     const room = { ...roomOf(["a", "b", "c"], "cw"), currentSeatIndex: 1 };
-    const after = unwrap(leaveRoom(room, "b"));
+    const after = unwrap(leaveRoom(room, "b", NOW));
     expect(turnHolder(after)).toBe("c");
   });
 
   it("passes the turn counter-clockwise when the current player leaves", () => {
     const room = { ...roomOf(["a", "b", "c"], "ccw"), currentSeatIndex: 1 };
-    const after = unwrap(leaveRoom(room, "b"));
+    const after = unwrap(leaveRoom(room, "b", NOW));
     expect(turnHolder(after)).toBe("a");
   });
 
   it("wraps when the current player is last and leaves clockwise", () => {
     const room = { ...roomOf(["a", "b", "c"], "cw"), currentSeatIndex: 2 };
-    const after = unwrap(leaveRoom(room, "c"));
+    const after = unwrap(leaveRoom(room, "c", NOW));
     expect(turnHolder(after)).toBe("a");
     expect(after.currentSeatIndex).toBe(0);
   });
 
   it("wraps when the current player is first and leaves counter-clockwise", () => {
     const room = { ...roomOf(["a", "b", "c"], "ccw"), currentSeatIndex: 0 };
-    const after = unwrap(leaveRoom(room, "a"));
+    const after = unwrap(leaveRoom(room, "a", NOW));
     expect(turnHolder(after)).toBe("c");
   });
 
@@ -214,7 +214,7 @@ describe("leaveRoom", () => {
         for (let current = 0; current < size; current += 1) {
           for (const leaver of names) {
             const room = { ...roomOf(names, direction), currentSeatIndex: current };
-            const after = unwrap(leaveRoom(room, leaver));
+            const after = unwrap(leaveRoom(room, leaver, NOW));
             expect(after.currentSeatIndex).toBeGreaterThanOrEqual(0);
             expect(after.currentSeatIndex).toBeLessThan(after.players.length);
             expect(currentPlayer(after)).toBeDefined();
@@ -231,7 +231,7 @@ describe("leaveRoom", () => {
         for (let current = 0; current < size; current += 1) {
           for (const leaver of names) {
             const room = { ...roomOf(names, direction), currentSeatIndex: current };
-            const after = unwrap(leaveRoom(room, leaver));
+            const after = unwrap(leaveRoom(room, leaver, NOW));
             expect(turnHolder(after)).not.toBe(leaver);
           }
         }
@@ -250,7 +250,7 @@ describe("leaveRoom", () => {
       players: base.players.map((p) => (p.id === "b" ? { ...p, connected: false } : p)),
     };
 
-    const after = unwrap(leaveRoom(withDropped, "a"));
+    const after = unwrap(leaveRoom(withDropped, "a", NOW));
     expect(turnHolder(after)).toBe("c");
   });
 
@@ -262,7 +262,7 @@ describe("leaveRoom", () => {
       players: base.players.map((p) => (p.id === "d" ? { ...p, connected: false } : p)),
     };
 
-    const after = unwrap(leaveRoom(withDropped, "a"));
+    const after = unwrap(leaveRoom(withDropped, "a", NOW));
     expect(turnHolder(after)).toBe("c");
   });
 
@@ -274,14 +274,14 @@ describe("leaveRoom", () => {
       players: base.players.map((p) => (p.id === "a" ? p : { ...p, connected: false })),
     };
 
-    const after = unwrap(leaveRoom(allDropped, "a"));
+    const after = unwrap(leaveRoom(allDropped, "a", NOW));
     expect(after.currentSeatIndex).toBeGreaterThanOrEqual(0);
     expect(after.currentSeatIndex).toBeLessThan(after.players.length);
     expect(turnHolder(after)).not.toBe("a");
   });
 
   it("empties the room when the last player leaves", () => {
-    const after = unwrap(leaveRoom(roomOf(["a"]), "a"));
+    const after = unwrap(leaveRoom(roomOf(["a"]), "a", NOW));
     expect(after.players).toEqual([]);
     expect(after.currentSeatIndex).toBe(0);
     expect(currentPlayer(after)).toBeUndefined();
@@ -289,14 +289,14 @@ describe("leaveRoom", () => {
 
   it("does not mutate the room it was given", () => {
     const room = roomOf(["a", "b"]);
-    leaveRoom(room, "a");
+    leaveRoom(room, "a", NOW);
     expect(room.players.map((p) => p.id)).toEqual(["a", "b"]);
   });
 
   describe("when the creator leaves mid-game", () => {
     it("keeps the room alive and play continuing", () => {
       const room = { ...roomOf(["creator", "b", "c"]), currentSeatIndex: 1 };
-      const after = unwrap(leaveRoom(room, "creator"));
+      const after = unwrap(leaveRoom(room, "creator", NOW));
 
       expect(after.players.map((p) => p.id)).toEqual(["b", "c"]);
       expect(turnHolder(after)).toBe("b");
@@ -307,7 +307,7 @@ describe("leaveRoom", () => {
       // room, not a live role, so it deliberately survives their departure
       // rather than being reassigned to whoever is left.
       const room = roomOf(["creator", "b"]);
-      const after = unwrap(leaveRoom(room, "creator"));
+      const after = unwrap(leaveRoom(room, "creator", NOW));
 
       expect(after.createdBy).toBe("creator");
       expect(after.players.map((p) => p.id)).toEqual(["b"]);
@@ -315,7 +315,7 @@ describe("leaveRoom", () => {
 
     it("leaves the room code and creation time untouched", () => {
       const room = roomOf(["creator", "b"]);
-      const after = unwrap(leaveRoom(room, "creator"));
+      const after = unwrap(leaveRoom(room, "creator", NOW));
 
       expect(after.code).toBe(room.code);
       expect(after.createdAt).toBe(NOW);

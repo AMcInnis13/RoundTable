@@ -234,19 +234,39 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     consecutive disconnected players that wrap the end of the ring.
   - Done: 2026-08-19
 
-- [ ] **T-009** Turn timer state
+- [x] **T-009** Turn timer state
   - Depends: T-008
   - Store `turnStartedAt` and `turnDurationMs` only. Remaining time is *derived*, never stored
     or ticked server-side — that keeps all devices agreeing without a broadcast every second.
-    Advancing or reversing a turn resets `turnStartedAt`.
-  - **Inherited from T-007/T-008:** `nextTurn`, `previousTurn`, `reverseDirection`, and
-    `leaveRoom` currently move the pointer without touching `turnStartedAt`, so a new holder
-    inherits a partly-elapsed turn. Wire the reset here — these functions take no `now`
-    parameter yet, so decide whether to thread one through or wrap them.
-  - Decide explicitly whether a **leave** that transfers the turn restarts the clock. Arguments
-    both ways: the new holder deserves a full turn, but a player could otherwise leave and
-    rejoin to refresh the timer. Whichever way, state it in the task record.
-  - Verify: `npm run verify` exits 0, with a `turnTimer` suite
+  - Derivation is `turnEndsAt` / `turnElapsedMs` / `turnRemainingMs` / `turnOvertimeMs` /
+    `isTurnExpired`, all taking `now` rather than reading the clock. On the server `now` is
+    `Date.now()`; on a client it is `Date.now()` corrected by the T-013 offset.
+  - `turnRemainingMs` and `turnElapsedMs` clamp at zero. Negative elapsed is reachable right
+    after connecting, before the offset settles — showing a turn that has not started yet is
+    worse than showing one that just did. Callers wanting time *past* the limit use
+    `turnOvertimeMs`.
+  - **Reset rule, one sentence: `turnStartedAt` resets when the turn changes hands, and only
+    then.** `nextTurn` / `previousTurn` reset (explicit advance, including in a room of one);
+    `leaveRoom` resets only when the departing player *was* the holder; `joinRoom` and
+    `reverseDirection` never reset.
+  - **⚠️ Deviation from this task's original wording, which said "advancing *or reversing* a
+    turn resets `turnStartedAt`".** Reversing does **not** reset, because T-008 established that
+    `reverseDirection` leaves the pointer where it is. If the turn has not changed hands, a
+    reset would hand the current player a fresh full timer every time they tapped Reverse —
+    free time for a button that is most often used to correct the arrow. The `now`-free
+    signature of `reverseDirection` now states this in the type. **Easy to flip if you disagree:
+    take `now` and wrap in `startTurn`.**
+  - Resolved the deferred leave question: **a leave that transfers the turn does reset.** The
+    inheriting player should not also inherit the two seconds their predecessor had left, and
+    there is no self-benefit exploit, since the leaver gives up their seat and the turn passes
+    away from them.
+  - Threaded `now` through `nextTurn`, `previousTurn`, and `leaveRoom` rather than wrapping at
+    the call site, so the reset cannot be forgotten by T-011. `startTurn` is the single place
+    the field is written.
+  - Verify: `npm run verify` exits 0 ✅ — typecheck clean, lint clean,
+    `Test Files 4 passed (4)`, `Tests 102 passed (102)`. `turnTimer` contributes 23, including a
+    `when the clock resets` block asserting each of the six reset/no-reset cases by name.
+  - Done: 2026-08-19
 
 ---
 

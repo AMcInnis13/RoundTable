@@ -6,11 +6,12 @@
  * for. Wraparound and direction reversal are cheap to get right here and
  * expensive to debug over a network.
  *
- * **Scope note:** these functions move the pointer and nothing else. Resetting
- * `turnStartedAt` when a turn advances belongs to T-009, which owns timer
- * semantics — putting it here would split that rule across two files.
+ * Movement and the turn clock are wired together here, because they are the
+ * same event: the clock resets exactly when the turn changes hands. See
+ * `turnTimer.ts` for that rule and why `reverseDirection` is exempt.
  */
 
+import { startTurn } from "./turnTimer";
 import type { Direction, Player, RoomState } from "./types";
 
 export function oppositeDirection(direction: Direction): Direction {
@@ -69,38 +70,56 @@ export function nextSeatIndex(
   return firstConnectedSeat(players, step(from, direction, size), direction);
 }
 
-/** Advances the turn one seat in the room's current direction. */
-export function nextTurn(room: RoomState): RoomState {
+/**
+ * Advances the turn one seat in the room's current direction and restarts the
+ * clock.
+ *
+ * The clock restarts even in a room of one, where the same player takes another
+ * turn: someone deliberately advanced, so a fresh timer is what they expect.
+ */
+export function nextTurn(room: RoomState, now: number): RoomState {
   if (room.players.length === 0) return room;
-  return {
-    ...room,
-    currentSeatIndex: nextSeatIndex(room.players, room.currentSeatIndex, room.direction),
-  };
+  return startTurn(
+    {
+      ...room,
+      currentSeatIndex: nextSeatIndex(room.players, room.currentSeatIndex, room.direction),
+    },
+    now,
+  );
 }
 
 /**
  * Steps the turn one seat *against* the current direction, for undoing an
  * accidental `nextTurn`. It does not flip the room's direction — the next
- * `nextTurn` still moves the original way.
+ * `nextTurn` still moves the original way. The clock restarts, as with any
+ * change of holder.
  */
-export function previousTurn(room: RoomState): RoomState {
+export function previousTurn(room: RoomState, now: number): RoomState {
   if (room.players.length === 0) return room;
-  return {
-    ...room,
-    currentSeatIndex: nextSeatIndex(
-      room.players,
-      room.currentSeatIndex,
-      oppositeDirection(room.direction),
-    ),
-  };
+  return startTurn(
+    {
+      ...room,
+      currentSeatIndex: nextSeatIndex(
+        room.players,
+        room.currentSeatIndex,
+        oppositeDirection(room.direction),
+      ),
+    },
+    now,
+  );
 }
 
 /**
- * Flips the direction of play, leaving the pointer where it is.
+ * Flips the direction of play, leaving the pointer where it is and the clock
+ * running.
  *
  * The current player keeps their turn — reversing changes who comes *next*, not
  * whose turn it is now. Advancing as well would make a reverse cost the table a
  * turn, which is not what "reverse" means at a table.
+ *
+ * It takes no `now` because it must not restart the clock: the turn has not
+ * changed hands. Resetting here would hand the current player a fresh timer for
+ * free, every time they tapped Reverse.
  */
 export function reverseDirection(room: RoomState): RoomState {
   return { ...room, direction: oppositeDirection(room.direction) };

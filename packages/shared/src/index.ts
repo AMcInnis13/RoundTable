@@ -47,3 +47,12 @@ export {
   previousTurn,
   reverseDirection,
 } from "./turnLogic";
+
+export {
+  isTurnExpired,
+  startTurn,
+  turnElapsedMs,
+  turnEndsAt,
+  turnOvertimeMs,
+  turnRemainingMs,
+} from "./turnTimer";
