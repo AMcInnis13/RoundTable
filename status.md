@@ -1,28 +1,19 @@
 # STATUS
 
-_Updated: 2026-08-19 15:34_
+_Updated: 2026-08-19 15:52_
 
 ## Snapshot
 
 - **Phase:** 2 of 5 — Domain model
-- **Progress:** 6 / 29 tasks complete
-- **Current:** none — T-006 complete, nothing claimed
+- **Progress:** 7 / 29 tasks complete
+- **Current:** none — T-035 complete, nothing claimed
 - **Next:** T-007 — Pure room reducer (create, join, leave, seat assignment)
-- **Health:** 0 blockers, 1 watch item, 1 recommendation. 21 tests passing; typecheck and lint
+- **Health:** 0 blockers, 1 watch item. `npm run verify` green: 21 tests, typecheck and lint
   clean.
 
 ## Blockers
 
 None.
-
-## Recommendation — worth acting on before T-007
-
-**Promote T-035 (`npm run verify`) out of the backlog.** T-006 exposed a live gap: its stated
-Verify, `npm test -- roomCode`, passed with 21 green tests while `tsc` was failing on a real
-`TS2740` in the file under test. Vitest transpiles without typechecking, so a test-only Verify
-cannot see type errors at all. Every remaining Phase 2 and Phase 3 task verifies the same way and
-inherits the same blind spot. The fix is one script chaining typecheck, lint, and test, with each
-task's Verify pointing at it — and T-031's CI would then run exactly what runs locally.
 
 ## Watch items
 
@@ -40,6 +31,38 @@ task's Verify pointing at it — and T-031's CI would then run exactly what runs
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 15:52 — T-035 → complete (promoted from backlog)
+`npm run verify` now chains typecheck → lint → test, ordered so the cheapest and most diagnostic
+failure reports first. It is the gate; `npm test` is for iterating. Recorded in `CLAUDE.md` as a
+standing rule, not just a script, so it survives a cold session.
+
+The proof is a side-by-side against one broken file, `const wrong: Direction = "sideways"`:
+
+- `npm test` → `21 passed`, **exit 0**. Green over code that does not compile.
+- `npm run verify` → `TS2322`, **exit 2**, short-circuiting before the tests ran.
+
+The lint stage was probed separately with a type-valid but unused variable — `no-unused-vars`,
+exit 1 — so all three links of the chain are known to bite rather than assumed to. Both probes
+deleted.
+
+13 Verify lines were rewritten across T-007 through T-024 plus the app tasks. No incomplete task
+now verifies on tests alone. Each keeps the name of the suite it should add, so the gate did not
+cost the per-task specificity that made those lines useful.
+
+**Also found and fixed a bookkeeping error.** T-005 was still marked `[~]` despite carrying a
+`Done:` date — the completion edit rewrote its body but never flipped the marker. That breaks the
+"exactly one `[~]` at a time" invariant and, left alone, would have made the next cold session
+resume a finished task. Now `[x]`, with an audit confirming the rest: 7 done, 1 in progress, 0
+blocked, no task carrying `Done:` without `[x]`.
+
+Worth noting the shape of both problems this task dealt with. Neither was a bug in the product —
+both were a **record that disagreed with reality**, one in the verification and one in the task
+markers. Those are the failures that compound silently, because nothing fails loudly when they
+happen.
+
+Next session picks up T-007 — the seat ring, where leaving mid-game must not corrupt
+`currentSeatIndex`. It is the first task to run under the new gate.
 
 ### 2026-08-19 15:34 — T-006 → complete
 `roomCode.ts` ships the generator plus `normalizeRoomCode` and `isValidRoomCode`. 21 tests pass,

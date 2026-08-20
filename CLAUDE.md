@@ -37,6 +37,7 @@ Next or Reverse tap on either device updates the other in under a second, with m
 Run from the repo root.
 
 ```
+npm run verify                           # THE GATE: typecheck && lint && test
 npm install                              # install all workspaces
 npm test                                 # vitest, shared + server
 npm test -- <pattern>                    # single suite, e.g. npm test -- turnLogic
@@ -63,6 +64,10 @@ npx expo export --platform android       # headless app build check (run from ap
 **Never:**
 
 - Mark a task `[x]` without pasting the actual passing output of its Verify command.
+- Use `npm test` alone as a completion gate. **Vitest transpiles without typechecking**, so a
+  suite can pass over code that does not compile — this happened for real in T-006, where 21
+  green tests sat on top of a live `TS2322`. `npm run verify` is the gate; `npm test` is for
+  iterating.
 - Duplicate the socket event contract into `server` or `app`. It lives in `shared`, once.
 - Add a dependency that is not required by the current task.
 - Broadcast per-second timer ticks from the server.

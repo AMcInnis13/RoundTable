@@ -97,7 +97,7 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 > wraparound and direction reversal are where the bugs live, and they are much cheaper to get
 > right without a socket in the loop.
 
-- [~] **T-005** Define room/player types and the socket event contract
+- [x] **T-005** Define room/player types and the socket event contract
   - Depends: T-002
   - `RoomState`, `Player`, `Direction`, and typed `ClientToServerEvents` /
     `ServerToClientEvents` maps. Server is authoritative and broadcasts a full `room_state`
@@ -150,28 +150,54 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Notes: `harness.test.ts` deleted as planned in T-003, now that real suites exist.
   - Done: 2026-08-19
 
+- [x] **T-035** Add a single `npm run verify` gate (typecheck + lint + test)
+  - Depends: T-004
+  - *Promoted from the backlog on 2026-08-19, ahead of T-007. Surfaced during T-006, where the
+    stated Verify (`npm test -- roomCode`) passed with 21 green tests while `tsc` was failing on
+    a real `TS2740` in the file under test — Vitest transpiles without typechecking. 11
+    incomplete tasks carried the same blind spot.*
+  - One root script chaining typecheck → lint → test, ordered so the cheapest and most
+    diagnostic failure reports first. Every incomplete task's Verify line points at it.
+  - Installed against a clean tree on purpose: the first time it goes red, the cause is
+    unambiguous rather than tangled with pre-existing breakage.
+  - T-031's CI runs this same script, so local and CI cannot drift into two definitions of
+    "passing".
+  - Verify: `npm run verify` exits 0, **and** a deliberate type error makes it exit non-zero —
+    a gate that cannot go red is the exact problem this task exists to fix ✅
+  - Notes: proven side by side against one broken file (`const wrong: Direction = "sideways"`).
+    `npm test` reported `21 passed`, **exit 0**. `npm run verify` reported `TS2322`, **exit 2**,
+    short-circuiting before the tests ran. The lint stage was probed separately with a
+    type-valid but unused variable: `no-unused-vars`, **exit 1**. Both probes deleted.
+  - Notes: 13 Verify lines rewritten across T-007–T-024, plus T-032, T-015, T-019, T-014,
+    T-016, T-017. No remaining incomplete task verifies on tests alone.
+  - Notes: found and fixed a stale marker while auditing — **T-005 was still `[~]`** despite
+    carrying a `Done:` date, breaking the "exactly one `[~]`" invariant. Now `[x]`. Audit is
+    clean: 7 done, 1 in progress, 0 blocked, no `Done:` without `[x]`.
+  - Done: 2026-08-19
+
 - [ ] **T-007** Pure room reducer — create, join, leave, seat assignment
-  - Depends: T-005
+  - Depends: T-005, T-035
   - Creating a room seats the creator first and stamps `createdBy`. Joining appends to the seat
     ring. Leaving must not corrupt `currentSeatIndex` when the leaver sits before, at, or after
     the current seat. Duplicate names allowed; duplicate player IDs are not.
   - **The room outlives its creator.** If `createdBy` leaves, play continues unchanged and no
     ownership transfers — there is no privileged role in v1 to transfer.
-  - Verify: `npm test -- roomReducer` passes, including a creator-leaves-mid-game case
+  - Verify: `npm run verify` exits 0, with the `roomReducer` suite covering a
+    creator-leaves-mid-game case
 
 - [ ] **T-008** Pure turn logic — next, previous, reverse
   - Depends: T-007
   - `next` moves one seat in the current direction with wraparound; `previous` moves against it;
     `reverse` flips direction without advancing the pointer. Disconnected players are skipped.
     Must behave correctly at 1 player and at 2 players (where cw and ccw are indistinguishable).
-  - Verify: `npm test -- turnLogic` passes
+  - Verify: `npm run verify` exits 0, with a `turnLogic` suite
 
 - [ ] **T-009** Turn timer state
   - Depends: T-008
   - Store `turnStartedAt` and `turnDurationMs` only. Remaining time is *derived*, never stored
     or ticked server-side — that keeps all devices agreeing without a broadcast every second.
     Advancing or reversing a turn resets `turnStartedAt`.
-  - Verify: `npm test -- turnTimer` passes
+  - Verify: `npm run verify` exits 0, with a `turnTimer` suite
 
 ---
 
@@ -181,33 +207,34 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Depends: T-003, T-005
   - Binds `0.0.0.0` so phones on the LAN can reach it. Prints its LAN IP and port on start so
     you can type it into the app. `GET /health` returns 200.
-  - Verify: `npm test -- serverHealth` passes
+  - Verify: `npm run verify` exits 0, with a `serverHealth` suite
 
 - [ ] **T-011** Wire socket handlers to the reducer, with an in-memory room registry
   - Depends: T-007, T-010
   - Rooms live in a `Map`, keyed by code. Every mutation goes through the Phase 2 reducer and
     broadcasts the resulting snapshot to the room. Empty rooms are swept after a TTL.
-  - Verify: `npm test -- socketIntegration` passes (real `socket.io-client` against a real server)
+  - Verify: `npm run verify` exits 0, with a `socketIntegration` suite driving a real
+    `socket.io-client` against a real server
 
 - [ ] **T-012** Disconnect and reconnect handling
   - Depends: T-011
   - A dropped socket marks its player `connected: false` and keeps the seat for a grace period —
     it does not vacate the ring, because a phone locking its screen mid-game must not reshuffle
     everyone's seats. Reconnect with the same player ID reclaims the seat.
-  - Verify: `npm test -- reconnect` passes
+  - Verify: `npm run verify` exits 0, with a `reconnect` suite
 
 - [ ] **T-013** Server clock sync event
   - Depends: T-010
   - Server emits its own timestamp so each client can compute an offset. Without this, the timer
     reads differently on every phone.
-  - Verify: `npm test -- clockSync` passes
+  - Verify: `npm run verify` exits 0, with a `clockSync` suite
 
 - [ ] **T-021** Server configuration via environment
   - Depends: T-011
   - *Moved up from Phase 5 on 2026-08-19: T-024 deploys the server, and a deploy needs
     `PORT`, `CORS_ORIGIN`, default turn duration, and room TTL to be env-driven first.*
   - Documented defaults, no secrets committed.
-  - Verify: `npm test -- config` passes
+  - Verify: `npm run verify` exits 0, with a `config` suite
 
 - [ ] **T-024** Deploy the server to Northflank's free Sandbox
   - Depends: T-011, T-021
@@ -227,7 +254,7 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - On a LAN a short code was safe because an attacker had to be on your wifi. Public changes
     that. Lengthen the code, and rate-limit failed joins per socket so codes can't be swept.
     Worst case today is a stranger reversing your turn order — cheap to prevent, so prevent it.
-  - Verify: `npm test -- joinRateLimit` passes
+  - Verify: `npm run verify` exits 0, with a `joinRateLimit` suite
 
 - [ ] **T-031** GitHub Actions CI gate _(optional — skip if you want deploys unblocked)_
   - Depends: T-024
@@ -247,7 +274,7 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Notes: the root has **TypeScript 7.0.2**, while `create-expo-app` templates expect the 5.x
     line. If Expo's own types or `expo-doctor` reject it, pin the root to `typescript@~5.9` —
     `tsconfig.base.json` needs no changes either way, only the compiler version.
-  - Verify: `npm run typecheck` exits 0 and `npx expo export --platform android` exits 0
+  - Verify: `npm run verify` exits 0 and `npx expo export --platform android` exits 0
 
 - [ ] **T-015** Typed socket client service
   - Depends: T-013, T-024
@@ -258,19 +285,21 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     it does **not** currently match `app`. This task and T-019 both verify with `npm test`, so
     add `app/src/**/*.test.ts` to the include when the first app-side test lands. Keep app tests
     to pure logic — component tests would need a React Native environment that is out of scope.
-  - Verify: `npm test -- socketClient` passes
+  - Verify: `npm run verify` exits 0, with a `socketClient` suite
 
 - [ ] **T-016** Home screen — create room / join by code
   - Depends: T-015
   - Name entry, Create, and Join. No server-address field — hosting removed that whole surface.
     Invalid or unknown codes show an error rather than hanging.
-  - Verify: `npx expo export --platform android` exits 0, plus manual check on device
+  - Verify: `npm run verify` exits 0, `npx expo export --platform android` exits 0, plus a
+    manual check on device
 
 - [ ] **T-017** Room screen — seat list, current player, direction arrow
   - Depends: T-016
   - Ordered seats, current player clearly highlighted, direction arrow, room code always visible
     so a latecomer can join. Disconnected players are visibly dimmed.
-  - Verify: `npx expo export --platform android` exits 0, plus manual check on device
+  - Verify: `npm run verify` exits 0, `npx expo export --platform android` exits 0, plus a
+    manual check on device
 
 - [ ] **T-018** Turn controls — Next, Previous, Reverse
   - Depends: T-017
@@ -282,7 +311,8 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
   - Depends: T-009, T-018
   - Counts down locally from `turnStartedAt + turnDurationMs`, corrected by the T-013 clock
     offset. Expiry is shown, not enforced.
-  - Verify: `npm test -- clockOffset` passes, plus two devices showing the same remaining time
+  - Verify: `npm run verify` exits 0 with a `clockOffset` suite, plus two devices showing the
+    same remaining time
 
 - [ ] **T-020** Connection status and reconnect UI
   - Depends: T-012, T-017
@@ -313,16 +343,6 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 ---
 
 ## Backlog — discovered, unscheduled
-
-- [ ] **T-035** Add a single `npm run verify` gate (typecheck + lint + test)
-  - Surfaced during T-006, where the stated Verify (`npm test -- roomCode`) passed green while
-    `tsc` was failing — Vitest transpiles without typechecking, so tests cannot catch type
-    errors. **Every remaining Phase 2 and Phase 3 task verifies with `npm test -- <pattern>`
-    alone and inherits the same blind spot.**
-  - Fix is one script running all three, with each task's Verify pointing at it. T-031's CI would
-    run the same gate, so local and CI agree by construction.
-  - Worth promoting out of the backlog rather than leaving here — it protects every task after
-    it, and the cost is a single line.
 
 - [ ] **T-033** Let the room creator choose the turn duration at `create_room`
   - Surfaced during T-005. v1 takes the duration from server config (T-021) only, so every room
