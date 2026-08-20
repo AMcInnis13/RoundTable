@@ -4,9 +4,6 @@
  * Construction is separated from listening so tests can start an instance on an
  * ephemeral port and shut it down cleanly, rather than fighting over a fixed
  * one. `index.ts` is the only place that binds.
- *
- * **Scope:** this is bootstrap only. No socket event handlers are registered
- * here — T-011 wires the contract to the Phase 2 reducers.
  */
 
 import { createServer as createHttpServer } from "node:http";
@@ -16,14 +13,22 @@ import express from "express";
 import type { Express } from "express";
 import { Server as SocketServer } from "socket.io";
 
+import { registerRoomHandlers } from "./registerHandlers";
+import { createRoomRegistry } from "./roomRegistry";
+import type { RoomRegistry } from "./roomRegistry";
+import type { InterServerEvents, RoundTableIo, SocketData } from "./socketTypes";
 import type { ClientToServerEvents, ServerToClientEvents } from "@roundtable/shared";
 
-export type RoundTableIo = SocketServer<ClientToServerEvents, ServerToClientEvents>;
+/** How often empty rooms are reclaimed. Cheap: it walks a map of tens of entries. */
+export const DEFAULT_SWEEP_INTERVAL_MS = 60 * 1000;
 
 export interface RoundTableServer {
   readonly app: Express;
   readonly httpServer: HttpServer;
   readonly io: RoundTableIo;
+  readonly registry: RoomRegistry;
+  /** Stops the sweep timer and closes the socket and HTTP servers. */
+  readonly close: () => Promise<void>;
 }
 
 export interface CreateServerOptions {
@@ -33,10 +38,23 @@ export interface CreateServerOptions {
    * narrowed once the server is public.
    */
   readonly corsOrigin?: string;
+  readonly turnDurationMs?: number;
+  readonly emptyRoomTtlMs?: number;
+  readonly sweepIntervalMs?: number;
+  /** Injectable so tests can drive time rather than wait for it. */
+  readonly now?: () => number;
+  readonly generatePlayerId?: () => string;
 }
 
 export function createRoundTableServer(options: CreateServerOptions = {}): RoundTableServer {
-  const { corsOrigin = "*" } = options;
+  const {
+    corsOrigin = "*",
+    turnDurationMs,
+    emptyRoomTtlMs,
+    sweepIntervalMs = DEFAULT_SWEEP_INTERVAL_MS,
+    now = () => Date.now(),
+    generatePlayerId,
+  } = options;
 
   const app = express();
   app.use(express.json());
@@ -51,10 +69,41 @@ export function createRoundTableServer(options: CreateServerOptions = {}): Round
 
   const httpServer = createHttpServer(app);
 
-  const io: RoundTableIo = new SocketServer<ClientToServerEvents, ServerToClientEvents>(
-    httpServer,
-    { cors: { origin: corsOrigin } },
-  );
+  const io: RoundTableIo = new SocketServer<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    InterServerEvents,
+    SocketData
+  >(httpServer, { cors: { origin: corsOrigin } });
 
-  return { app, httpServer, io };
+  const registry = createRoomRegistry(emptyRoomTtlMs === undefined ? {} : { emptyRoomTtlMs });
+
+  registerRoomHandlers(io, {
+    registry,
+    ...(turnDurationMs === undefined ? {} : { turnDurationMs }),
+    now,
+    ...(generatePlayerId === undefined ? {} : { generatePlayerId }),
+  });
+
+  // `unref` so a running sweep never keeps the process — or a test run — alive.
+  const sweepTimer = setInterval(() => {
+    registry.sweepEmpty(now());
+  }, sweepIntervalMs);
+  sweepTimer.unref();
+
+  return {
+    app,
+    httpServer,
+    io,
+    registry,
+    close: async () => {
+      clearInterval(sweepTimer);
+      // Closing io also closes the HTTP server it was attached to.
+      await new Promise<void>((resolve) => {
+        io.close(() => {
+          resolve();
+        });
+      });
+    },
+  };
 }

@@ -1,14 +1,14 @@
 # STATUS
 
-_Updated: 2026-08-19 16:41_
+_Updated: 2026-08-19 16:58_
 
 ## Snapshot
 
 - **Phase:** 3 of 5 — Server
-- **Progress:** 11 / 30 tasks complete
-- **Current:** none — T-010 complete, nothing claimed
-- **Next:** T-011 — Wire socket handlers to the reducer, with an in-memory room registry
-- **Health:** 0 blockers, 1 watch item, 1 decision awaiting review. `npm run verify` green: 112
+- **Progress:** 12 / 30 tasks complete
+- **Current:** none — T-011 complete, nothing claimed
+- **Next:** T-012 — Disconnect and reconnect handling
+- **Health:** 0 blockers, 1 watch item, 1 decision awaiting review. `npm run verify` green: 131
   tests, typecheck and lint clean across both workspaces.
 
 ## Blockers
@@ -43,6 +43,45 @@ only then.** Flipping it back is a two-line change — give `reverseDirection` a
   ceremony — nothing depends on it.
 
 ## Recent history
+
+### 2026-08-19 16:58 — T-011 → complete
+Socket handlers wired to the Phase 2 reducers, backed by an in-memory registry. 131 tests green,
+19 of them real `socket.io-client` connections against a real server on an ephemeral port.
+
+**The payoff for Phase 2's ordering showed up here.** `registerHandlers.ts` contains no turn
+logic, no seat arithmetic, and no direction handling — every handler resolves the room, calls a
+pure reducer, saves, and broadcasts. All the hard reasoning about wraparound and disconnected
+seats was settled without a socket in the loop, so this file had nothing left to get wrong.
+
+`publish()` saves and broadcasts in one step, so no code path can persist a mutation without
+telling the room about it. The broadcast includes the player who acted, which is what stops any
+client from running ahead of the server on an optimistic guess.
+
+The empty-room TTL turned out to be more than memory hygiene. It gives a table a window to rejoin
+the code they just read aloud, instead of finding it gone because everyone happened to background
+their phones at the same moment. The registry keeps the original `emptySince` across saves so the
+TTL measures how long a room has been empty rather than restarting on every write, and the sweep
+interval is `unref()`d — a background timer that keeps a test run alive is its own kind of bug.
+
+**Two verification steps beyond the stated command, both of which paid.** Integration suites over
+real sockets are the classic flaky test, so it was run five times: 19/19 every time. Then, to
+check the broadcast assertions were not quietly resolving off a stale event, `publish` was swapped
+for a save-only call. Exactly the four broadcast tests failed and the other fifteen passed — and
+**the ack still returned `ok`**. A suite that only checked `result.ok` would have stayed
+completely green over a server that never told anyone anything. That is the failure this suite
+exists to catch, and it demonstrably catches it.
+
+One wrinkle worth remembering: `git checkout --` could not revert that probe, because the file was
+new and git had never seen it. Untracked files have no version to restore, so a probe in one needs
+an explicit undo rather than a git one.
+
+Two known holes, both owned by later tasks. `disconnect` currently removes the player outright —
+wrong for a phone that merely locked its screen, and T-012 replaces it — but doing nothing would
+strand departed players in the ring forever, so rooms would never go empty and the TTL sweep would
+never fire. And `sync_time` is declared in the contract with no handler; T-013 owns it, and no
+client calls it yet.
+
+Next session picks up T-012.
 
 ### 2026-08-19 16:41 — T-010 → complete, Phase 3 begins
 The `server` workspace exists — the path T-001 declared and left empty. Express 5 with

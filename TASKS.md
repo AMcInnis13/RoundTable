@@ -307,12 +307,38 @@ State markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
     same port.
   - Done: 2026-08-19
 
-- [ ] **T-011** Wire socket handlers to the reducer, with an in-memory room registry
+- [x] **T-011** Wire socket handlers to the reducer, with an in-memory room registry
   - Depends: T-007, T-010
   - Rooms live in a `Map`, keyed by code. Every mutation goes through the Phase 2 reducer and
     broadcasts the resulting snapshot to the room. Empty rooms are swept after a TTL.
-  - Verify: `npm run verify` exits 0, with a `socketIntegration` suite driving a real
-    `socket.io-client` against a real server
+  - **The handler file is thin, which was the point of Phase 2.** Every handler resolves the
+    room, calls a pure reducer, saves, and broadcasts. No turn logic, seat arithmetic, or
+    direction handling appears anywhere in `server/`.
+  - `publish()` saves and broadcasts together, so no code path can persist a mutation without
+    telling the room about it. The broadcast includes the acting player — they get state the
+    same way everyone else does, so no client runs ahead on an optimistic guess.
+  - Per-connection state (`playerId`, `roomCode`) lives on `socket.data`, typed through
+    `socketTypes.ts`, so it cannot outlive the connection it describes.
+  - Registry tracks `emptySince` and keeps the original timestamp across saves, so the TTL
+    measures how long a room has been empty rather than restarting on every write. The sweep
+    interval is `unref()`d — a background timer must never keep a process or a test run alive.
+  - The TTL is not just memory hygiene: it gives a table a window to rejoin the code they just
+    read aloud, rather than finding it gone because everyone backgrounded their phones at once.
+  - Notes: **`disconnect` currently removes the player outright, and T-012 replaces that.** It is
+    wrong for a phone that merely locked its screen, but doing nothing would strand departed
+    players in the ring forever, meaning rooms never go empty and the TTL sweep never fires.
+  - Notes: `sync_time` is declared in the contract but has no handler yet — T-013 owns it. No
+    client calls it, so nothing is broken, but the ack would never fire if one did.
+  - Verify: `npm run verify` exits 0 ✅ — typecheck clean across both workspaces, lint clean,
+    `Test Files 6 passed (6)`, `Tests 131 passed (131)`. `socketIntegration` contributes 19,
+    driving real `socket.io-client` connections against a real server on an ephemeral port.
+  - Notes: integration suites over real sockets are the classic flaky test, so it was run **five
+    times** — 19/19 each time.
+  - Notes: proved the broadcast assertions are load-bearing rather than resolving off a stale
+    event. With `publish` swapped for a save-only call, exactly the 4 broadcast tests failed and
+    the other 15 passed — and critically, **the ack still returned `ok`**, so a suite checking
+    only `result.ok` would have stayed green over a server that never told anyone anything.
+  - Done: 2026-08-19
 
 - [ ] **T-012** Disconnect and reconnect handling
   - Depends: T-011
