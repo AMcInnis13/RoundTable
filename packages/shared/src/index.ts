@@ -36,6 +36,7 @@ export {
   joinRoom,
   leaveRoom,
   MAX_PLAYERS_PER_ROOM,
+  setPlayerConnected,
 } from "./roomReducer";
 export type { CreateRoomInput, RoomMember } from "./roomReducer";
 

@@ -53,8 +53,22 @@ export interface JoinedRoom {
 export interface ClientToServerEvents {
   create_room: (payload: { readonly name: string }, ack: (result: Ack<JoinedRoom>) => void) => void;
 
+  /**
+   * Joins a room, or reclaims a seat in one.
+   *
+   * Passing `playerId` from a previous session asks the server to hand back
+   * that seat rather than seat a new player — this is how a phone that locked
+   * its screen returns to the same place in the ring (T-012). If the id is
+   * unknown, because the grace period already expired, the request falls
+   * through to an ordinary join rather than failing: arriving as a new player
+   * beats being told "no".
+   */
   join_room: (
-    payload: { readonly code: RoomCode; readonly name: string },
+    payload: {
+      readonly code: RoomCode;
+      readonly name: string;
+      readonly playerId?: PlayerId;
+    },
     ack: (result: Ack<JoinedRoom>) => void,
   ) => void;
 

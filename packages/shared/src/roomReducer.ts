@@ -98,6 +98,36 @@ export function joinRoom(room: RoomState, member: RoomMember): Ack<RoomState> {
 }
 
 /**
+ * Flags a player as connected or not, leaving their seat exactly where it is.
+ *
+ * This is the difference between a phone locking its screen and a player
+ * leaving the table. A dropped socket must not reshuffle the ring: the seat
+ * order is what everyone is looking at, and rebuilding it because someone's
+ * screen timed out would be worse than briefly showing them greyed out.
+ *
+ * The turn pointer is deliberately untouched too. If the current player drops,
+ * the turn stays theirs — they may be back in seconds — and the table can move
+ * past them with `nextTurn`, which skips disconnected seats.
+ */
+export function setPlayerConnected(
+  room: RoomState,
+  playerId: PlayerId,
+  connected: boolean,
+): Ack<RoomState> {
+  const seat = findSeatIndex(room, playerId);
+  if (seat === -1) {
+    return fail("NOT_IN_ROOM", "That player is not seated in this room.");
+  }
+
+  return succeed({
+    ...room,
+    players: room.players.map((player) =>
+      player.id === playerId ? { ...player, connected } : player,
+    ),
+  });
+}
+
+/**
  * Removes a player and repairs `currentSeatIndex`.
  *
  * Three cases, and the reason this is done by player id rather than by

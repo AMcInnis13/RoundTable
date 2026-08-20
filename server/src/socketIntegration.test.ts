@@ -290,10 +290,11 @@ describe("leave_room", () => {
 });
 
 describe("disconnect", () => {
-  it("frees the seat so the room can eventually empty", async () => {
-    // Provisional behaviour, replaced by T-012 with a grace period. Without it
-    // a departed player would sit in the ring forever and the room would never
-    // become empty, so the TTL sweep could never reclaim it.
+  it("holds the seat and marks the player disconnected", async () => {
+    // T-012 replaced this task's provisional behaviour: a dropped socket no
+    // longer vacates the seat, because a phone locking its screen must not
+    // reshuffle the ring. Kept here as a smoke check that disconnect is wired
+    // at all; reconnect.test.ts covers the grace period and reclaim in depth.
     const baseUrl = await startServer();
     const host = await connect(baseUrl);
     const guest = await connect(baseUrl);
@@ -303,7 +304,9 @@ describe("disconnect", () => {
     const hostSees = nextRoomState(host);
     guest.disconnect();
 
-    expect((await hostSees).players.map((p) => p.name)).toEqual(["Ada"]);
+    const state = await hostSees;
+    expect(state.players.map((p) => p.name)).toEqual(["Ada", "Grace"]);
+    expect(state.players[1]?.connected).toBe(false);
   });
 });
 

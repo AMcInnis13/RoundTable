@@ -24,9 +24,11 @@ import {
   normalizeRoomCode,
   previousTurn,
   reverseDirection,
+  setPlayerConnected,
 } from "@roundtable/shared";
 import type { Ack, RoomError, RoomState } from "@roundtable/shared";
 
+import { createPendingDisconnects, DEFAULT_DISCONNECT_GRACE_MS } from "./pendingDisconnects";
 import type { RoomRegistry } from "./roomRegistry";
 import type { RoundTableIo, RoundTableSocket } from "./socketTypes";
 
@@ -36,21 +38,48 @@ export const DEFAULT_TURN_DURATION_MS = 60 * 1000;
 export interface HandlerOptions {
   readonly registry: RoomRegistry;
   readonly turnDurationMs?: number;
+  readonly disconnectGraceMs?: number;
   readonly now?: () => number;
   readonly generatePlayerId?: () => string;
+}
+
+export interface RoomHandlers {
+  /**
+   * Reclaims expired seats and empty rooms. Driven by the server's interval in
+   * production and called directly by tests, so time is an argument rather than
+   * something to wait for.
+   */
+  sweep: (now: number) => void;
 }
 
 function failure(code: RoomError["code"], message: string): Ack<never> {
   return { ok: false, error: { code, message } };
 }
 
-export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions): void {
+export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions): RoomHandlers {
   const {
     registry,
     turnDurationMs = DEFAULT_TURN_DURATION_MS,
+    disconnectGraceMs = DEFAULT_DISCONNECT_GRACE_MS,
     now = () => Date.now(),
     generatePlayerId = () => randomUUID(),
   } = options;
+
+  const pending = createPendingDisconnects();
+
+  /**
+   * Which socket currently holds each seat, keyed by room and player.
+   *
+   * Needed because a seat can outlive the socket that opened it. When a player
+   * reconnects, the old socket's `disconnect` may still be in flight — sockets
+   * close asynchronously and the new connection can be fully established first.
+   * Without this check that late event would mark a player disconnected who is
+   * demonstrably back, and the next sweep would evict them from a game they are
+   * actively playing.
+   */
+  const seatOwner = new Map<string, string>();
+
+  const seatKey = (code: string, playerId: string): string => `${code} ${playerId}`;
 
   /** Saves and broadcasts in one step, so no path can do one without the other. */
   function publish(room: RoomState): void {
@@ -119,6 +148,7 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
 
       socket.data.playerId = playerId;
       socket.data.roomCode = code;
+      seatOwner.set(seatKey(code, playerId), socket.id);
       void socket.join(code);
       publish(result.data);
 
@@ -144,6 +174,31 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
         return;
       }
 
+      // Reclaiming a seat: the caller presented an id that is still in the ring,
+      // so they get their original position back rather than a new seat at the
+      // end. Their name is left as-is — the seat is the thing being restored.
+      const returning = payload.playerId;
+      if (returning !== undefined && room.players.some((player) => player.id === returning)) {
+        const result = setPlayerConnected(room, returning, true);
+        if (!result.ok) {
+          ack(result);
+          return;
+        }
+
+        pending.clear(code, returning);
+        socket.data.playerId = returning;
+        socket.data.roomCode = code;
+        seatOwner.set(seatKey(code, returning), socket.id);
+        void socket.join(code);
+        publish(result.data);
+
+        ack({ ok: true, data: { playerId: returning, room: result.data } });
+        return;
+      }
+
+      // Either a first-time join, or a return after the grace period already
+      // reclaimed the seat. Both become an ordinary join — arriving as a new
+      // player beats being told no.
       const playerId = generatePlayerId();
       const result = joinRoom(room, { id: playerId, name: payload.name });
       if (!result.ok) {
@@ -153,6 +208,7 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
 
       socket.data.playerId = playerId;
       socket.data.roomCode = code;
+      seatOwner.set(seatKey(code, playerId), socket.id);
       void socket.join(code);
       publish(result.data);
 
@@ -174,6 +230,8 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
       }
 
       void socket.leave(current.data.code);
+      seatOwner.delete(seatKey(current.data.code, playerId));
+      pending.clear(current.data.code, playerId);
       socket.data.playerId = undefined;
       socket.data.roomCode = undefined;
       publish(result.data);
@@ -197,21 +255,49 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
 
     socket.on("disconnect", () => {
       /**
-       * Provisional, and replaced by T-012. Dropping the seat outright is wrong
-       * for a phone that merely locked its screen — T-012 marks the player
-       * disconnected and holds the seat for a grace period. Until then, doing
-       * nothing would strand every departed player in the ring forever and stop
-       * rooms from ever going empty, so the TTL sweep would never fire.
+       * The seat is held, not vacated. A phone that locks its screen drops the
+       * socket, and rebuilding the seat ring every time that happens would be
+       * far more disruptive than showing the player greyed out for a moment.
+       *
+       * `leave_room` is the explicit way to give up a seat; this is not that.
        */
       const code = socket.data.roomCode;
       const playerId = socket.data.playerId;
       if (code === undefined || playerId === undefined) return;
 
+      const key = seatKey(code, playerId);
+      if (seatOwner.get(key) !== socket.id) {
+        // The player already reconnected on a newer socket. This event is a
+        // straggler from the old one and must not touch their seat.
+        return;
+      }
+      seatOwner.delete(key);
+
       const room = registry.get(code);
       if (!room) return;
 
-      const result = leaveRoom(room, playerId, now());
-      if (result.ok) publish(result.data);
+      const result = setPlayerConnected(room, playerId, false);
+      if (!result.ok) return;
+
+      pending.mark(code, playerId, now());
+      publish(result.data);
     });
   });
+
+  return {
+    sweep: (at: number) => {
+      // Expire held seats first, so a room emptied by that expiry is eligible
+      // for the TTL sweep in the same pass rather than lingering a cycle.
+      for (const { code, playerId } of pending.expired(at, disconnectGraceMs)) {
+        const room = registry.get(code);
+        if (!room) continue;
+
+        seatOwner.delete(seatKey(code, playerId));
+        const result = leaveRoom(room, playerId, at);
+        if (result.ok) publish(result.data);
+      }
+
+      registry.sweepEmpty(at);
+    },
+  };
 }

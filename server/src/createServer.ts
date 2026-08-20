@@ -27,6 +27,12 @@ export interface RoundTableServer {
   readonly httpServer: HttpServer;
   readonly io: RoundTableIo;
   readonly registry: RoomRegistry;
+  /**
+   * Runs the reclaim pass — expired seats, then empty rooms. Exposed so tests
+   * can advance time directly instead of waiting out a grace period in real
+   * seconds.
+   */
+  readonly sweep: (now: number) => void;
   /** Stops the sweep timer and closes the socket and HTTP servers. */
   readonly close: () => Promise<void>;
 }
@@ -40,6 +46,7 @@ export interface CreateServerOptions {
   readonly corsOrigin?: string;
   readonly turnDurationMs?: number;
   readonly emptyRoomTtlMs?: number;
+  readonly disconnectGraceMs?: number;
   readonly sweepIntervalMs?: number;
   /** Injectable so tests can drive time rather than wait for it. */
   readonly now?: () => number;
@@ -51,6 +58,7 @@ export function createRoundTableServer(options: CreateServerOptions = {}): Round
     corsOrigin = "*",
     turnDurationMs,
     emptyRoomTtlMs,
+    disconnectGraceMs,
     sweepIntervalMs = DEFAULT_SWEEP_INTERVAL_MS,
     now = () => Date.now(),
     generatePlayerId,
@@ -78,16 +86,17 @@ export function createRoundTableServer(options: CreateServerOptions = {}): Round
 
   const registry = createRoomRegistry(emptyRoomTtlMs === undefined ? {} : { emptyRoomTtlMs });
 
-  registerRoomHandlers(io, {
+  const handlers = registerRoomHandlers(io, {
     registry,
     ...(turnDurationMs === undefined ? {} : { turnDurationMs }),
+    ...(disconnectGraceMs === undefined ? {} : { disconnectGraceMs }),
     now,
     ...(generatePlayerId === undefined ? {} : { generatePlayerId }),
   });
 
   // `unref` so a running sweep never keeps the process — or a test run — alive.
   const sweepTimer = setInterval(() => {
-    registry.sweepEmpty(now());
+    handlers.sweep(now());
   }, sweepIntervalMs);
   sweepTimer.unref();
 
@@ -96,6 +105,7 @@ export function createRoundTableServer(options: CreateServerOptions = {}): Round
     httpServer,
     io,
     registry,
+    sweep: handlers.sweep,
     close: async () => {
       clearInterval(sweepTimer);
       // Closing io also closes the HTTP server it was attached to.
