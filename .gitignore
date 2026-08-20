@@ -28,5 +28,15 @@ yarn-error.log*
 Thumbs.db
 desktop.ini
 
-# claude local settings (machine-specific)
-.claude/settings.local.json
+# Claude Code config and the planning record.
+#
+# These stay on disk and the iterative loop still reads and writes them — they
+# are simply not versioned or published. Note the trade-off this makes: the
+# project's own CLAUDE.md asks for task-file updates to ride along in the same
+# commit as the code they describe, so from here on the code has history and
+# the record does not. A fresh clone also arrives without CLAUDE.md, so the
+# loop protocol has to come from somewhere else.
+.claude/
+CLAUDE.md
+TASKS.md
+status.md
