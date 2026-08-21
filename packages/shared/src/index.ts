@@ -57,3 +57,6 @@ export {
   turnOvertimeMs,
   turnRemainingMs,
 } from "./turnTimer";
+
+export { bestClockOffset, computeClockOffset, correctedNow, roundTripMs } from "./clockSync";
+export type { ClockSample } from "./clockSync";

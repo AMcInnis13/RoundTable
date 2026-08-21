@@ -253,6 +253,22 @@ export function registerRoomHandlers(io: RoundTableIo, options: HandlerOptions):
       applyTurnAction(socket, ack, reverseDirection);
     });
 
+    socket.on("sync_time", (_clientSentAt, ack) => {
+      /**
+       * Deliberately unconditional: no room required, no state touched. A
+       * client needs its offset before it can render a countdown, which may be
+       * before it has joined anything — and gating this behind membership would
+       * mean the first room_state arrives with no way to interpret its
+       * timestamps.
+       *
+       * `clientSentAt` is unused here. The client already holds it, and pairing
+       * it with the arrival time is a client-side calculation; the server's
+       * only job is to answer honestly and fast, since every millisecond it
+       * spends here becomes error in the estimate.
+       */
+      ack(now());
+    });
+
     socket.on("disconnect", () => {
       /**
        * The seat is held, not vacated. A phone that locks its screen drops the
